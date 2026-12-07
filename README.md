@@ -40,13 +40,15 @@
 
 ```mermaid
 flowchart LR
-    MKT[Live CoinGecko / CoinCap Feed] --> EVT[EVT / GPD Tail Engine\nEvtGpdEngine.kt]
-    SKL[Skill Mixer\n17 Repos / 20 Skills] --> SYNC[Firestore Sync\nusers/{uid}]
-    WIKI[Karpathy LLM Wiki\nraw/ -> wiki/] --> AI[Boss AI Orchestrator\nFirebase AI Logic]
+    MKT["Live Spot, Polymarket + Hyperliquid Feeds"] --> EVT["EVT / GPD Tail Engine<br/>EvtGpdEngine.kt"]
+    SKL["Skill Mixer<br/>17 Repos / 20 Skills"] --> SYNC["Firestore Sync<br/>users / uid"]
+    WIKI["Karpathy LLM Wiki<br/>raw/ to wiki/"] --> SYNC
+    WIKI --> AI["Boss AI Orchestrator<br/>Firebase AI Logic"]
+    EVT --> SYNC
     EVT --> AI
     SYNC --> AI
-    AI --> STRAT[Saved AGENTS.md Strategies]
-    AI --> TRADE[Paper Ledger & NOFX 3-Strike Guard]
+    AI --> STRAT["Saved AGENTS.md Strategies"]
+    AI --> TRADE["Paper Ledger + NOFX 3-Strike Guard"]
 ```
 
 ---
