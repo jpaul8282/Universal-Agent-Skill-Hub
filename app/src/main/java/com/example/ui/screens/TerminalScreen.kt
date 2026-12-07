@@ -68,13 +68,19 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.model.BackendConnectorStatus
+import com.example.data.model.ConnectorHealth
+import com.example.data.model.EvtEdgeScan
+import com.example.data.model.HyperliquidPerpMetric
 import com.example.data.model.MarketTicker
 import com.example.data.model.PaperTrade
+import com.example.data.model.PolymarketContract
 import com.example.data.model.RiskProfile
 import com.example.data.model.TradeSide
 import com.example.data.model.TradeStatus
 import com.example.data.model.TradingAccount
 import com.example.data.model.WorkflowSyncStatus
+import com.example.data.quant.EvtContractEvaluation
 import com.example.data.skills.AgentSkillCatalog
 import com.example.ui.components.SparklineChart
 import com.example.ui.components.formatCompactUsd
@@ -93,6 +99,7 @@ import com.example.ui.theme.SlateSurface
 import com.example.ui.theme.SolarAmber
 import com.example.ui.theme.SupersonicMint
 import com.example.ui.viewmodel.MarketFeedState
+import java.util.Locale
 
 @Composable
 fun TerminalScreen(
@@ -109,6 +116,12 @@ fun TerminalScreen(
     onSyncPendingWorkflow: () -> Unit,
     onOpenBossAi: () -> Unit,
     onOpenSkillMixer: () -> Unit,
+    onSendEvtToBoss: (String) -> Unit = {},
+    connectorStatuses: List<BackendConnectorStatus> = emptyList(),
+    polymarketContracts: List<PolymarketContract> = emptyList(),
+    hyperliquidPerps: Map<String, HyperliquidPerpMetric> = emptyMap(),
+    evtScans: List<EvtEdgeScan> = emptyList(),
+    onSaveEvtScan: (EvtContractEvaluation, String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val tickers = (marketState as? MarketFeedState.Ready)?.tickers.orEmpty()
@@ -482,6 +495,53 @@ fun TerminalScreen(
             }
         }
 
+        if (connectorStatuses.isNotEmpty()) {
+            item {
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.testTag("backend_connectors_strip")
+                ) {
+                    items(connectorStatuses, key = { it.id }) { conn ->
+                        val statusColor = when (conn.health) {
+                            ConnectorHealth.CONNECTED -> SupersonicMint
+                            ConnectorHealth.CONNECTING -> ElectricCyan
+                            ConnectorHealth.DEGRADED -> SolarAmber
+                        }
+                        Surface(
+                            color = SlateSurface,
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, statusColor.copy(alpha = 0.45f))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(statusColor)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Column {
+                                    Text(
+                                        text = conn.name,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = conn.detail,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         when (marketState) {
             MarketFeedState.Loading -> {
                 item {
@@ -670,6 +730,35 @@ fun TerminalScreen(
                                     )
                                 }
 
+                                val perp = hyperliquidPerps[selectedTicker.symbol]
+                                if (perp != null) {
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Surface(
+                                        color = ObsidianVoid,
+                                        shape = RoundedCornerShape(8.dp),
+                                        border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.35f)),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text(
+                                                text = "HL Perp ${formatUsd(perp.markPrice)}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = ElectricCyan
+                                            )
+                                            Text(
+                                                text = "Funding ${String.format(Locale.US, "%+.4f%%", perp.fundingRateHourly * 100.0)}/hr",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = if (perp.fundingRateHourly >= 0.0) SupersonicMint else CrimsonCoral
+                                            )
+                                        }
+                                    }
+                                }
+
                                 Spacer(modifier = Modifier.height(14.dp))
 
                                 Text(
@@ -816,6 +905,18 @@ fun TerminalScreen(
                                 }
                             }
                         }
+                    }
+
+                    // 4b. Hypersonic EVT & GPD Tail-Risk Engine
+                    item {
+                        com.example.ui.components.EvtTailRiskCard(
+                            ticker = selectedTicker,
+                            onSendEvtToBoss = onSendEvtToBoss,
+                            polymarketContracts = polymarketContracts,
+                            savedScans = evtScans,
+                            isMutating = isMutating,
+                            onSaveEvtScan = onSaveEvtScan
+                        )
                     }
                 }
 

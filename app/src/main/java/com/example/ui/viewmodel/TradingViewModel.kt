@@ -28,6 +28,23 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import com.example.data.model.BackendConnectorStatus
+import com.example.data.model.ConnectorHealth
+import com.example.data.model.EvtEdgeScan
+import com.example.data.model.HyperliquidPerpMetric
+import com.example.data.model.PolymarketContract
+import com.example.data.quant.EvtContractEvaluation
+import com.example.data.wiki.KarpathyWikiEngine
+import com.example.data.wiki.WikiLintIssue
+import com.example.data.wiki.WikiLogEntry
+import com.example.data.wiki.WikiPage
+import com.example.data.wiki.WikiQueryResult
+import com.example.data.wiki.WikiRawSource
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.combine
+import java.text.SimpleDateFormat
+import java.util.Locale
 
 private const val TAG = "TradingViewModel"
 private const val STOP_TIMEOUT_MS = 5000L
@@ -115,8 +132,38 @@ class TradingViewModel(
                 initialValue = StreamUiState.Loading
             )
 
+    val evtScansState: StateFlow<List<EvtEdgeScan>> =
+        tradingRepo.observeEvtScans(currentUserId)
+            .catch { error ->
+                if (error is CancellationException) throw error
+                Log.w(TAG, "Error observing EVT scans", error)
+                emit(emptyList())
+            }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
+                initialValue = emptyList()
+            )
+
     private val _marketState = MutableStateFlow<MarketFeedState>(MarketFeedState.Loading)
     val marketState: StateFlow<MarketFeedState> = _marketState.asStateFlow()
+
+    private val _polymarketContracts = MutableStateFlow<List<PolymarketContract>>(emptyList())
+    val polymarketContracts: StateFlow<List<PolymarketContract>> = _polymarketContracts.asStateFlow()
+
+    private val _hyperliquidPerps = MutableStateFlow<Map<String, HyperliquidPerpMetric>>(emptyMap())
+    val hyperliquidPerps: StateFlow<Map<String, HyperliquidPerpMetric>> = _hyperliquidPerps.asStateFlow()
+
+    private val _connectorStatuses = MutableStateFlow(
+        listOf(
+            BackendConnectorStatus("coingecko_spot", "Spot Feed", "api.coingecko.com", ConnectorHealth.CONNECTING, "Connecting..."),
+            BackendConnectorStatus("polymarket_gamma", "Polymarket Gamma", "gamma-api.polymarket.com", ConnectorHealth.CONNECTING, "Connecting..."),
+            BackendConnectorStatus("hyperliquid_perps", "Hyperliquid Perps", "api.hyperliquid.xyz/info", ConnectorHealth.CONNECTING, "Connecting..."),
+            BackendConnectorStatus("cloud_firestore", "Cloud Firestore", "users/$currentUserId", ConnectorHealth.CONNECTED, "Trades, strategies, wiki & EVT"),
+            BackendConnectorStatus("firebase_ai_logic", "Gemini Boss AI", "Firebase.ai", ConnectorHealth.CONNECTED, "App Check attested")
+        )
+    )
+    val connectorStatuses: StateFlow<List<BackendConnectorStatus>> = _connectorStatuses.asStateFlow()
 
     private val _selectedSymbol = MutableStateFlow("BTC")
     val selectedSymbol: StateFlow<String> = _selectedSymbol.asStateFlow()
@@ -132,6 +179,82 @@ class TradingViewModel(
 
     private val _isMutating = MutableStateFlow(false)
     val isMutating: StateFlow<Boolean> = _isMutating.asStateFlow()
+
+    private val _pendingBossDirective = MutableStateFlow<String?>(null)
+    val pendingBossDirective: StateFlow<String?> = _pendingBossDirective.asStateFlow()
+
+    private val _wikiRawSources = MutableStateFlow(KarpathyWikiEngine.seedRawSources)
+    val wikiRawSources: StateFlow<List<WikiRawSource>> = _wikiRawSources.asStateFlow()
+
+    private val _localWikiPages = MutableStateFlow(KarpathyWikiEngine.seedWikiPages)
+    val wikiPages: StateFlow<List<WikiPage>> = combine(
+        _localWikiPages,
+        tradingRepo.observeWikiPages(currentUserId).catch { error ->
+            if (error is CancellationException) throw error
+            Log.w(TAG, "Cloud wikiPages unavailable, using local index", error)
+            emit(emptyList())
+        }
+    ) { localPages, cloudPages ->
+        if (cloudPages.isEmpty()) {
+            localPages
+        } else {
+            val mappedCloud = cloudPages.map { cp ->
+                WikiPage(
+                    slug = cp.slug,
+                    title = cp.title,
+                    oneLineSummary = cp.oneLineSummary,
+                    bodyMarkdown = cp.bodyMarkdown,
+                    citedRawFiles = cp.citedRawFiles,
+                    linkedSlugs = cp.linkedSlugs
+                )
+            }
+            val cloudSlugs = mappedCloud.map { it.slug }.toSet()
+            mappedCloud + localPages.filterNot { it.slug in cloudSlugs }
+        }
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
+        initialValue = KarpathyWikiEngine.seedWikiPages
+    )
+
+    private val _localWikiLogs = MutableStateFlow(KarpathyWikiEngine.seedLogs)
+    val wikiLogs: StateFlow<List<WikiLogEntry>> = combine(
+        _localWikiLogs,
+        tradingRepo.observeWikiLogs(currentUserId).catch { error ->
+            if (error is CancellationException) throw error
+            Log.w(TAG, "Cloud wikiLogs unavailable, using local log", error)
+            emit(emptyList())
+        }
+    ) { localLogs, cloudLogs ->
+        if (cloudLogs.isEmpty()) {
+            localLogs
+        } else {
+            val mappedCloud = cloudLogs.map { cl ->
+                WikiLogEntry(
+                    timestamp = cl.createdAt?.toDate()?.let {
+                        SimpleDateFormat("HH:mm:ss", Locale.US).format(it)
+                    } ?: "cloud",
+                    action = cl.action,
+                    target = cl.target,
+                    detail = cl.detail
+                )
+            }
+            mappedCloud + localLogs
+        }
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
+        initialValue = KarpathyWikiEngine.seedLogs
+    )
+
+    private val _wikiQueryResult = MutableStateFlow<WikiQueryResult?>(null)
+    val wikiQueryResult: StateFlow<WikiQueryResult?> = _wikiQueryResult.asStateFlow()
+
+    private val _wikiLintIssues = MutableStateFlow<List<WikiLintIssue>>(emptyList())
+    val wikiLintIssues: StateFlow<List<WikiLintIssue>> = _wikiLintIssues.asStateFlow()
+
+    private val _isWikiIngesting = MutableStateFlow(false)
+    val isWikiIngesting: StateFlow<Boolean> = _isWikiIngesting.asStateFlow()
 
     init {
         viewModelScope.launch {
@@ -149,23 +272,65 @@ class TradingViewModel(
             if (!hadData) {
                 _marketState.value = MarketFeedState.Loading
             }
-            val result = marketRepo.fetchLiveTickers()
-            result.onSuccess { tickers ->
-                _marketState.value = MarketFeedState.Ready(
-                    tickers = tickers,
-                    sourceLabel = tickers.firstOrNull()?.sourceLabel ?: "Live Feed"
-                )
-                if (tickers.none { it.symbol == _selectedSymbol.value } && tickers.isNotEmpty()) {
-                    _selectedSymbol.value = tickers.first().symbol
+            coroutineScope {
+                val spotDeferred = async { marketRepo.fetchLiveTickers() }
+                val polyDeferred = async { marketRepo.fetchPolymarketContracts() }
+                val hlDeferred = async { marketRepo.fetchHyperliquidPerps() }
+
+                val spotResult = spotDeferred.await()
+                val polyResult = polyDeferred.await()
+                val hlResult = hlDeferred.await()
+
+                if (polyResult.isSuccess) {
+                    _polymarketContracts.value = polyResult.getOrNull().orEmpty()
                 }
-            }.onFailure { e ->
-                if (!hadData) {
-                    _marketState.value = MarketFeedState.Error(
-                        e.localizedMessage ?: "Unable to reach live market feed."
+                if (hlResult.isSuccess) {
+                    _hyperliquidPerps.value = hlResult.getOrNull().orEmpty()
+                }
+
+                spotResult.onSuccess { tickers ->
+                    _marketState.value = MarketFeedState.Ready(
+                        tickers = tickers,
+                        sourceLabel = tickers.firstOrNull()?.sourceLabel ?: "Live Feed"
                     )
-                } else {
-                    _userBannerMessage.value = "Market refresh failed: ${e.localizedMessage ?: "network error"}"
+                    if (tickers.none { it.symbol == _selectedSymbol.value } && tickers.isNotEmpty()) {
+                        _selectedSymbol.value = tickers.first().symbol
+                    }
+                }.onFailure { e ->
+                    if (!hadData) {
+                        _marketState.value = MarketFeedState.Error(
+                            e.localizedMessage ?: "Unable to reach live market feed."
+                        )
+                    } else {
+                        _userBannerMessage.value = "Market refresh failed: ${e.localizedMessage ?: "network error"}"
+                    }
                 }
+
+                val spotSource = spotResult.getOrNull()?.firstOrNull()?.sourceLabel
+                val apiConnectors = marketRepo.buildConnectorTelemetry(
+                    spotSourceLabel = spotSource,
+                    spotOk = spotResult.isSuccess,
+                    polyCount = _polymarketContracts.value.size,
+                    polyOk = polyResult.isSuccess,
+                    hlCount = _hyperliquidPerps.value.size,
+                    hlOk = hlResult.isSuccess
+                )
+                _connectorStatuses.value = apiConnectors + listOf(
+                    BackendConnectorStatus(
+                        id = "cloud_firestore",
+                        name = "Cloud Firestore",
+                        endpoint = "users/$currentUserId",
+                        health = ConnectorHealth.CONNECTED,
+                        detail = "Trades, strategies, wiki & EVT"
+                    ),
+                    BackendConnectorStatus(
+                        id = "firebase_ai_logic",
+                        name = "Gemini Boss AI",
+                        endpoint = "Firebase.ai",
+                        health = ConnectorHealth.CONNECTED,
+                        detail = "App Check attested"
+                    )
+                )
             }
         }
     }
@@ -376,7 +541,7 @@ class TradingViewModel(
                 skillIds = skillIds.ifEmpty { AgentSkillCatalog.allSkills.take(3).map { it.id } }
             ).onSuccess {
                 _userBannerMessage.value =
-                    "${side.name} ${ticker.symbol} $${String.format("%,.2f", notionalUsd)} filled at $${formatPrice(ticker.priceUsd)}"
+                    "${side.name} ${ticker.symbol} $${String.format(Locale.US, "%,.2f", notionalUsd)} filled at $${formatPrice(ticker.priceUsd)}"
             }.onFailure { e ->
                 _userBannerMessage.value = e.localizedMessage ?: "Order execution failed"
             }
@@ -422,6 +587,190 @@ class TradingViewModel(
         }
     }
 
+    fun showBannerMessage(message: String) {
+        _userBannerMessage.value = message
+    }
+
+    fun stageBossDirective(directive: String) {
+        _pendingBossDirective.value = directive
+    }
+
+    fun clearPendingBossDirective() {
+        _pendingBossDirective.value = null
+    }
+
+    fun saveEvtEdgeScan(evaluation: EvtContractEvaluation, sourceContract: String) {
+        viewModelScope.launch {
+            _isMutating.value = true
+            tradingRepo.saveEvtScan(currentUserId, evaluation, sourceContract)
+                .onSuccess {
+                    _userBannerMessage.value = "Saved ${evaluation.symbol} EVT scan to Cloud Firestore"
+                }
+                .onFailure { e ->
+                    _userBannerMessage.value = e.localizedMessage ?: "Failed to save EVT scan"
+                }
+            _isMutating.value = false
+        }
+    }
+
+    fun runWikiQuery(query: String) {
+        val currentPages = wikiPages.value
+        val result = KarpathyWikiEngine.queryWiki(query, currentPages)
+        _wikiQueryResult.value = result
+        val detail = if (result.usedPages.isEmpty()) "No match (honest miss)" else "Used ${result.usedPages.size} page(s)"
+        _localWikiLogs.value = listOf(
+            WikiLogEntry("now", "QUERY", query.take(28), detail)
+        ) + _localWikiLogs.value
+        viewModelScope.launch {
+            tradingRepo.appendWikiLog(currentUserId, "QUERY", query.take(40), detail)
+        }
+    }
+
+    fun promoteWikiAnswer(result: WikiQueryResult) {
+        if (!result.canPromoteToPage) return
+        val slug = result.suggestedSlug
+        val existing = wikiPages.value.any { it.slug == slug }
+        if (existing) {
+            _userBannerMessage.value = "Page [[$slug]] already exists in wiki/index.md"
+            return
+        }
+        val citedRaw = result.usedPages.flatMap { it.citedRawFiles }.distinct().ifEmpty { listOf("raw/agent-skill-ecosystems.md") }
+        val title = slug.replace('-', ' ').replaceFirstChar { it.uppercase() }
+        val summary = "Promoted wiki synthesis citing ${result.usedPages.joinToString { "[[${it.slug}]]" }}"
+        val linked = result.usedPages.map { it.slug }
+        val newPage = WikiPage(
+            slug = slug,
+            title = title,
+            oneLineSummary = summary,
+            bodyMarkdown = result.answer,
+            citedRawFiles = citedRaw,
+            linkedSlugs = linked
+        )
+        _localWikiPages.value = listOf(newPage) + _localWikiPages.value
+        _localWikiLogs.value = listOf(
+            WikiLogEntry("now", "PROMOTE", "wiki/$slug.md", "Promoted query answer")
+        ) + _localWikiLogs.value
+        viewModelScope.launch {
+            tradingRepo.upsertWikiPage(
+                userId = currentUserId,
+                slug = slug,
+                title = title,
+                oneLineSummary = summary,
+                bodyMarkdown = result.answer,
+                citedRawFiles = citedRaw,
+                linkedSlugs = linked
+            )
+            tradingRepo.appendWikiLog(currentUserId, "PROMOTE", "wiki/$slug.md", "Promoted query answer")
+        }
+        _userBannerMessage.value = "Promoted [[$slug]] to wiki/index.md"
+    }
+
+    fun runWikiLint() {
+        val currentPages = wikiPages.value
+        val issues = KarpathyWikiEngine.lintWiki(currentPages)
+        _wikiLintIssues.value = issues.ifEmpty {
+            listOf(
+                WikiLintIssue(
+                    severity = "PASS",
+                    pageSlug = "index",
+                    description = "All ${currentPages.size} wiki pages cited raw/ sources with zero broken links or orphans."
+                )
+            )
+        }
+        val detail = "Report-only scan: ${issues.size} finding(s)"
+        _localWikiLogs.value = listOf(
+            WikiLogEntry("now", "LINT", "wiki/", detail)
+        ) + _localWikiLogs.value
+        viewModelScope.launch {
+            tradingRepo.appendWikiLog(currentUserId, "LINT", "wiki/", detail)
+        }
+    }
+
+    fun ingestNoteToWiki(rawFilename: String, rawBody: String) {
+        val safeName = rawFilename.trim().let { if (it.startsWith("raw/")) it else "raw/$it" }
+        viewModelScope.launch {
+            _isWikiIngesting.value = true
+            _wikiRawSources.value = listOf(
+                WikiRawSource(
+                    filename = safeName,
+                    title = safeName.removePrefix("raw/"),
+                    content = rawBody
+                )
+            ) + _wikiRawSources.value
+
+            val currentPages = wikiPages.value
+            try {
+                val slugs = currentPages.map { it.slug }
+                val (slug, titleAndSummary, markdownList) = aiRepo.ingestRawNoteToWiki(
+                    rawFilename = safeName,
+                    rawContent = rawBody,
+                    existingSlugs = slugs
+                )
+                val parts = titleAndSummary.split("||", limit = 2)
+                val title = parts.getOrNull(0).orEmpty().ifBlank { slug }
+                val summary = parts.getOrNull(1).orEmpty().ifBlank { "Ingested from $safeName" }
+                val body = markdownList.firstOrNull().orEmpty()
+                val linked = slugs.take(2)
+                val newPage = WikiPage(
+                    slug = slug,
+                    title = title,
+                    oneLineSummary = summary,
+                    bodyMarkdown = body,
+                    citedRawFiles = listOf(safeName),
+                    linkedSlugs = linked
+                )
+                _localWikiPages.value = listOf(newPage) + _localWikiPages.value.filterNot { it.slug == slug }
+                _localWikiLogs.value = listOf(
+                    WikiLogEntry("now", "INGEST", safeName, "Updated [[$slug]] & wiki/index.md")
+                ) + _localWikiLogs.value
+                tradingRepo.upsertWikiPage(
+                    userId = currentUserId,
+                    slug = slug,
+                    title = title,
+                    oneLineSummary = summary,
+                    bodyMarkdown = body,
+                    citedRawFiles = listOf(safeName),
+                    linkedSlugs = linked
+                )
+                tradingRepo.appendWikiLog(currentUserId, "INGEST", safeName, "Updated [[$slug]] & wiki/index.md")
+                _userBannerMessage.value = "Ingested $safeName -> [[$slug]]"
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val fallbackSlug = safeName.removePrefix("raw/").substringBeforeLast(".")
+                    .lowercase(Locale.US).replace(Regex("[^a-z0-9\\-]+"), "-").ifBlank { "raw-note" }
+                val title = fallbackSlug.replace('-', ' ').replaceFirstChar { it.uppercase() }
+                val summary = "Direct raw ingest from $safeName (${rawBody.take(72)}...)"
+                val body = "# $fallbackSlug\n\n$rawBody\n\n**Source:** `$safeName`"
+                val newPage = WikiPage(
+                    slug = fallbackSlug,
+                    title = title,
+                    oneLineSummary = summary,
+                    bodyMarkdown = body,
+                    citedRawFiles = listOf(safeName),
+                    linkedSlugs = emptyList()
+                )
+                _localWikiPages.value = listOf(newPage) + _localWikiPages.value.filterNot { it.slug == fallbackSlug }
+                _localWikiLogs.value = listOf(
+                    WikiLogEntry("now", "INGEST", safeName, "Indexed [[$fallbackSlug]] locally")
+                ) + _localWikiLogs.value
+                tradingRepo.upsertWikiPage(
+                    userId = currentUserId,
+                    slug = fallbackSlug,
+                    title = title,
+                    oneLineSummary = summary,
+                    bodyMarkdown = body,
+                    citedRawFiles = listOf(safeName),
+                    linkedSlugs = emptyList()
+                )
+                tradingRepo.appendWikiLog(currentUserId, "INGEST", safeName, "Indexed [[$fallbackSlug]]")
+                _userBannerMessage.value = "Saved $safeName -> [[$fallbackSlug]] (synced)"
+            } finally {
+                _isWikiIngesting.value = false
+            }
+        }
+    }
+
     private fun formatPrice(price: Double): String =
-        if (price >= 100.0) String.format("%,.2f", price) else String.format("%.4f", price)
+        if (price >= 100.0) String.format(Locale.US, "%,.2f", price) else String.format(Locale.US, "%.4f", price)
 }

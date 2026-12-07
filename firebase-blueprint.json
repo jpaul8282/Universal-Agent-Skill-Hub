@@ -63,6 +63,55 @@
         "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp." }
       },
       "required": ["userId", "symbol", "assetName", "side", "quantity", "priceUsd", "totalUsd", "strategyName", "skillComboSummary", "executionLatencyMs", "realizedPnlUsd", "status", "createdAt", "updatedAt"]
+    },
+    "CloudWikiPage": {
+      "title": "CloudWikiPage",
+      "description": "User-ingested or promoted Karpathy LLM Wiki Markdown page synced to Firestore.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "slug": { "type": "string", "description": "Lowercase hyphenated page slug." },
+        "title": { "type": "string", "description": "Page title." },
+        "oneLineSummary": { "type": "string", "description": "One-line wiki/index.md entry." },
+        "bodyMarkdown": { "type": "string", "description": "Compiled Markdown body with [[wikilinks]]." },
+        "citedRawFiles": { "type": "array", "description": "Read-only raw/ source references." },
+        "linkedSlugs": { "type": "array", "description": "Referenced wiki slugs." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp." }
+      },
+      "required": ["userId", "slug", "title", "oneLineSummary", "bodyMarkdown", "citedRawFiles", "linkedSlugs", "createdAt", "updatedAt"]
+    },
+    "CloudWikiLog": {
+      "title": "CloudWikiLog",
+      "description": "Immutable wiki/log.md audit entry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "action": { "type": "string", "enum": ["INGEST", "QUERY", "PROMOTE", "LINT"] },
+        "target": { "type": "string" },
+        "detail": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "action", "target", "detail", "createdAt"]
+    },
+    "EvtEdgeScan": {
+      "title": "EvtEdgeScan",
+      "description": "Saved EVT / Generalized Pareto tail probability & implied-odds edge evaluation.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "symbol": { "type": "string" },
+        "currentPrice": { "type": "number" },
+        "targetPrice": { "type": "number" },
+        "requiredMovePct": { "type": "number" },
+        "modelTailProbPct": { "type": "number" },
+        "marketImpliedProbPct": { "type": "number" },
+        "netEdgePct": { "type": "number" },
+        "verdict": { "type": "string", "enum": ["POSITIVE_EDGE", "FAIR_VALUE", "NEGATIVE_EDGE"] },
+        "sourceContract": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "symbol", "currentPrice", "targetPrice", "requiredMovePct", "modelTailProbPct", "marketImpliedProbPct", "netEdgePct", "verdict", "sourceContract", "createdAt"]
     }
   },
   "firestore": {
@@ -77,6 +126,18 @@
     "/users/{userId}/trades/{tradeId}": {
       "schema": { "$ref": "#/entities/PaperTrade" },
       "description": "User's paper trading execution ledger."
+    },
+    "/users/{userId}/wikiPages/{pageId}": {
+      "schema": { "$ref": "#/entities/CloudWikiPage" },
+      "description": "User's Karpathy LLM Wiki pages persisted across sessions."
+    },
+    "/users/{userId}/wikiLogs/{logId}": {
+      "schema": { "$ref": "#/entities/CloudWikiLog" },
+      "description": "User's Karpathy LLM Wiki audit logs."
+    },
+    "/users/{userId}/evtScans/{scanId}": {
+      "schema": { "$ref": "#/entities/EvtEdgeScan" },
+      "description": "User's archived EVT / GPD contract edge scans."
     }
   }
 }

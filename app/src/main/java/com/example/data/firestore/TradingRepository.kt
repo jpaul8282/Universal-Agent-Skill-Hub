@@ -306,7 +306,7 @@ class TradingRepository(
             val uid = requireUserId(userId)
             require(priceUsd > 0.0 && notionalUsd > 0.0) { "Order amount and price must be positive." }
             require(notionalUsd <= currentCashBalance) {
-                "Insufficient paper cash balance ($${String.format("%.2f", currentCashBalance)} available)."
+                "Insufficient paper cash balance ($${String.format(java.util.Locale.US, "%.2f", currentCashBalance)} available)."
             }
             val newBalance = (currentCashBalance - notionalUsd).coerceAtLeast(0.0)
             val quantity = (notionalUsd / priceUsd).coerceIn(0.000001, 100_000_000.0)
@@ -397,6 +397,205 @@ class TradingRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.UPDATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    fun observeWikiPages(userId: String): Flow<List<com.example.data.model.CloudWikiPage>> = flow {
+        val uid = requireUserId(userId)
+        val path = "users/$uid/wikiPages"
+        emitAll(
+            db.collection("users").document(uid).collection("wikiPages")
+                .orderBy("updatedAt", Query.Direction.DESCENDING)
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        com.example.data.model.CloudWikiPage::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    )
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val exceptionToLog = firestoreError ?: (error as? Exception)
+                    if (exceptionToLog != null && auth.currentUser?.uid == uid) {
+                        handleFirestoreError(exceptionToLog, OperationType.LIST, path)
+                    }
+                    throw error
+                }
+        )
+    }
+
+    suspend fun upsertWikiPage(
+        userId: String,
+        slug: String,
+        title: String,
+        oneLineSummary: String,
+        bodyMarkdown: String,
+        citedRawFiles: List<String>,
+        linkedSlugs: List<String>
+    ): Result<Unit> {
+        val safeSlug = slug.lowercase(java.util.Locale.US)
+            .replace(Regex("[^a-z0-9\\-]+"), "-")
+            .trim('-')
+            .take(80)
+            .ifBlank { "wiki-note" }
+        val docPath = "users/$userId/wikiPages/$safeSlug"
+        return try {
+            val uid = requireUserId(userId)
+            val docRef = db.collection("users").document(uid).collection("wikiPages").document(safeSlug)
+            val existing = docRef.get().await()
+            if (!existing.exists()) {
+                val payload = mapOf(
+                    "userId" to uid,
+                    "slug" to safeSlug,
+                    "title" to title.trim().ifBlank { safeSlug }.take(120),
+                    "oneLineSummary" to oneLineSummary.trim().ifBlank { "Wiki page $safeSlug" }.take(320),
+                    "bodyMarkdown" to bodyMarkdown.trim().ifBlank { "# $safeSlug" }.take(6000),
+                    "citedRawFiles" to citedRawFiles.ifEmpty { listOf("raw/note.md") }.take(12),
+                    "linkedSlugs" to linkedSlugs.take(20),
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+                docRef.set(payload).await()
+            } else {
+                docRef.update(
+                    mapOf(
+                        "title" to title.trim().ifBlank { safeSlug }.take(120),
+                        "oneLineSummary" to oneLineSummary.trim().ifBlank { "Wiki page $safeSlug" }.take(320),
+                        "bodyMarkdown" to bodyMarkdown.trim().ifBlank { "# $safeSlug" }.take(6000),
+                        "citedRawFiles" to citedRawFiles.ifEmpty { listOf("raw/note.md") }.take(12),
+                        "linkedSlugs" to linkedSlugs.take(20),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    fun observeWikiLogs(userId: String): Flow<List<com.example.data.model.CloudWikiLog>> = flow {
+        val uid = requireUserId(userId)
+        val path = "users/$uid/wikiLogs"
+        emitAll(
+            db.collection("users").document(uid).collection("wikiLogs")
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .limit(30)
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        com.example.data.model.CloudWikiLog::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    )
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val exceptionToLog = firestoreError ?: (error as? Exception)
+                    if (exceptionToLog != null && auth.currentUser?.uid == uid) {
+                        handleFirestoreError(exceptionToLog, OperationType.LIST, path)
+                    }
+                    throw error
+                }
+        )
+    }
+
+    suspend fun appendWikiLog(
+        userId: String,
+        action: String,
+        target: String,
+        detail: String
+    ): Result<Unit> {
+        var docPath = "users/$userId/wikiLogs"
+        return try {
+            val uid = requireUserId(userId)
+            val docRef = db.collection("users").document(uid).collection("wikiLogs").document()
+            docPath = docRef.path
+            val safeAction = action.trim().uppercase(java.util.Locale.US)
+                .takeIf { it in setOf("INGEST", "QUERY", "PROMOTE", "LINT") } ?: "INGEST"
+            val payload = mapOf(
+                "userId" to uid,
+                "action" to safeAction,
+                "target" to target.trim().ifBlank { "wiki/" }.take(120),
+                "detail" to detail.trim().ifBlank { "Updated" }.take(240),
+                "createdAt" to FieldValue.serverTimestamp()
+            )
+            docRef.set(payload).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    fun observeEvtScans(userId: String): Flow<List<com.example.data.model.EvtEdgeScan>> = flow {
+        val uid = requireUserId(userId)
+        val path = "users/$uid/evtScans"
+        emitAll(
+            db.collection("users").document(uid).collection("evtScans")
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .limit(20)
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        com.example.data.model.EvtEdgeScan::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    )
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val exceptionToLog = firestoreError ?: (error as? Exception)
+                    if (exceptionToLog != null && auth.currentUser?.uid == uid) {
+                        handleFirestoreError(exceptionToLog, OperationType.LIST, path)
+                    }
+                    throw error
+                }
+        )
+    }
+
+    suspend fun saveEvtScan(
+        userId: String,
+        eval: com.example.data.quant.EvtContractEvaluation,
+        sourceContract: String
+    ): Result<Unit> {
+        var docPath = "users/$userId/evtScans"
+        return try {
+            val uid = requireUserId(userId)
+            val docRef = db.collection("users").document(uid).collection("evtScans").document()
+            docPath = docRef.path
+            val payload = mapOf(
+                "userId" to uid,
+                "symbol" to eval.symbol.trim().uppercase(java.util.Locale.US).ifBlank { "BTC" }.take(16),
+                "currentPrice" to eval.currentPrice.coerceIn(0.0001, 100_000_000.0),
+                "targetPrice" to eval.targetPrice.coerceIn(0.0001, 100_000_000.0),
+                "requiredMovePct" to eval.requiredMovePct.coerceIn(-99.9, 10000.0),
+                "modelTailProbPct" to eval.modelTailProbabilityPct.coerceIn(0.0, 100.0),
+                "marketImpliedProbPct" to eval.marketImpliedProbabilityPct.coerceIn(0.0, 100.0),
+                "netEdgePct" to eval.feeAdjustedEdgePct.coerceIn(-100.0, 100.0),
+                "verdict" to eval.verdict.name,
+                "sourceContract" to sourceContract.trim().ifBlank { "Custom Target" }.take(160),
+                "createdAt" to FieldValue.serverTimestamp()
+            )
+            docRef.set(payload).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, docPath)
             Result.failure(e)
         }
     }

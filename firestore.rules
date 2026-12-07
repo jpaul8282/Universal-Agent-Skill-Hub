@@ -72,6 +72,36 @@ service cloud.firestore {
              data.status in ['FILLED', 'CLOSED'];
     }
 
+    function isValidWikiPage(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.slug is string && data.slug.size() >= 1 && data.slug.size() <= 80 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.oneLineSummary is string && data.oneLineSummary.size() >= 1 && data.oneLineSummary.size() <= 320 &&
+             data.bodyMarkdown is string && data.bodyMarkdown.size() >= 1 && data.bodyMarkdown.size() <= 6000 &&
+             data.citedRawFiles is list && data.citedRawFiles.size() >= 1 && data.citedRawFiles.size() <= 12 &&
+             data.linkedSlugs is list && data.linkedSlugs.size() <= 20;
+    }
+
+    function isValidWikiLog(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.action in ['INGEST', 'QUERY', 'PROMOTE', 'LINT'] &&
+             data.target is string && data.target.size() >= 1 && data.target.size() <= 120 &&
+             data.detail is string && data.detail.size() >= 1 && data.detail.size() <= 240;
+    }
+
+    function isValidEvtScan(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.symbol is string && data.symbol.size() >= 1 && data.symbol.size() <= 16 &&
+             data.currentPrice is number && data.currentPrice > 0 && data.currentPrice <= 100000000 &&
+             data.targetPrice is number && data.targetPrice > 0 && data.targetPrice <= 100000000 &&
+             data.requiredMovePct is number && data.requiredMovePct >= -100 && data.requiredMovePct <= 10000 &&
+             data.modelTailProbPct is number && data.modelTailProbPct >= 0 && data.modelTailProbPct <= 100 &&
+             data.marketImpliedProbPct is number && data.marketImpliedProbPct >= 0 && data.marketImpliedProbPct <= 100 &&
+             data.netEdgePct is number && data.netEdgePct >= -100 && data.netEdgePct <= 100 &&
+             data.verdict in ['POSITIVE_EDGE', 'FAIR_VALUE', 'NEGATIVE_EDGE'] &&
+             data.sourceContract is string && data.sourceContract.size() >= 1 && data.sourceContract.size() <= 160;
+    }
+
     match /users/{userId} {
       allow get: if isOwner(userId) && isValidId(userId);
       allow list: if false;
@@ -147,6 +177,66 @@ service cloud.firestore {
                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'realizedPnlUsd', 'updatedAt']);
 
         allow delete: if isOwner(userId) && isValidId(userId) && isValidId(tradeId);
+      }
+
+      match /wikiPages/{pageId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(pageId);
+        allow list: if isOwner(userId) && isValidId(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(pageId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'slug', 'title', 'oneLineSummary', 'bodyMarkdown', 'citedRawFiles', 'linkedSlugs', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'slug', 'title', 'oneLineSummary', 'bodyMarkdown', 'citedRawFiles', 'linkedSlugs', 'createdAt', 'updatedAt']) &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         isValidWikiPage(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidWikiPage(incoming()) &&
+                         isValidId(userId) &&
+                         isValidId(pageId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'oneLineSummary', 'bodyMarkdown', 'citedRawFiles', 'linkedSlugs', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(pageId);
+      }
+
+      match /wikiLogs/{logId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(logId);
+        allow list: if isOwner(userId) && isValidId(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(logId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'action', 'target', 'detail', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'action', 'target', 'detail', 'createdAt']) &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         isValidWikiLog(incoming());
+
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(logId);
+      }
+
+      match /evtScans/{scanId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(scanId);
+        allow list: if isOwner(userId) && isValidId(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(scanId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'symbol', 'currentPrice', 'targetPrice', 'requiredMovePct', 'modelTailProbPct', 'marketImpliedProbPct', 'netEdgePct', 'verdict', 'sourceContract', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'symbol', 'currentPrice', 'targetPrice', 'requiredMovePct', 'modelTailProbPct', 'marketImpliedProbPct', 'netEdgePct', 'verdict', 'sourceContract', 'createdAt']) &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         isValidEvtScan(incoming());
+
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(scanId);
       }
     }
   }

@@ -81,6 +81,7 @@ import com.example.ui.theme.SupersonicMint
 import com.example.ui.viewmodel.AiOrchestrationState
 import com.example.ui.viewmodel.MarketFeedState
 import com.example.ui.viewmodel.StreamUiState
+import java.util.Locale
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -97,6 +98,8 @@ fun BossOrchestratorScreen(
     onSaveSynthesis: (BotSignalSynthesis) -> Unit,
     onUpdateStrategyStatus: (String, StrategyStatus) -> Unit,
     onOpenSkillMixer: () -> Unit,
+    pendingDirective: String? = null,
+    onConsumePendingDirective: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val tickers = (marketState as? MarketFeedState.Ready)?.tickers.orEmpty()
@@ -106,6 +109,12 @@ fun BossOrchestratorScreen(
     }
     var directiveText by remember {
         mutableStateOf("Hunt momentum breakouts with 2:1+ reward-to-risk and tight ATR stop-loss.")
+    }
+    androidx.compose.runtime.LaunchedEffect(pendingDirective) {
+        if (!pendingDirective.isNullOrBlank()) {
+            directiveText = pendingDirective
+            onConsumePendingDirective()
+        }
     }
     var showAgentsMd by remember { mutableStateOf(false) }
 
@@ -260,14 +269,14 @@ fun BossOrchestratorScreen(
 
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    val isStreaming = aiState is AiOrchestrationState.Streaming
+                    val streamingState = aiState as? AiOrchestrationState.Streaming
                     Button(
                         onClick = {
                             if (selectedTicker != null) {
                                 onRunOrchestrator(selectedTicker, directiveText)
                             }
                         },
-                        enabled = !isStreaming && selectedTicker != null,
+                        enabled = streamingState == null && selectedTicker != null,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = ElectricCyan,
                             contentColor = ObsidianVoid
@@ -277,7 +286,7 @@ fun BossOrchestratorScreen(
                             .height(52.dp)
                             .testTag("run_orchestrator_button")
                     ) {
-                        if (isStreaming) {
+                        if (streamingState != null) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(20.dp),
                                 color = ObsidianVoid,
@@ -285,7 +294,7 @@ fun BossOrchestratorScreen(
                             )
                             Spacer(modifier = Modifier.width(10.dp))
                             Text(
-                                text = "Orchestrating (${(aiState as AiOrchestrationState.Streaming).charsReceived} chars)...",
+                                text = "Orchestrating (${streamingState.charsReceived} chars)...",
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
                             )
                         } else {
@@ -431,7 +440,7 @@ fun BossOrchestratorScreen(
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                     Text(
-                                        text = "${syn.symbol} • Confidence ${syn.confidence}% • Size ${String.format("%.1f", syn.positionSizePct)}%",
+                                        text = "${syn.symbol} • Confidence ${syn.confidence}% • Size ${String.format(Locale.US, "%.1f", syn.positionSizePct)}%",
                                         style = MaterialTheme.typography.labelMedium,
                                         color = ElectricCyan
                                     )

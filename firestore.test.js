@@ -255,3 +255,95 @@ test("Owner: paper trade create, close transition, and terminal lock", async () 
       })
   );
 });
+
+test("Owner: wikiPages, wikiLogs, and evtScans create, update, and cross-user denial", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const now = new Date(Date.now() - 2000);
+
+  await assertSucceeds(
+    aliceDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("wikiPages")
+      .doc("macro-liquidity")
+      .set({
+        userId: ALICE_UID,
+        slug: "macro-liquidity",
+        title: "Macro Liquidity",
+        oneLineSummary: "Tracks ETF inflows alongside [[evt-gpd-tail-risk]].",
+        bodyMarkdown: "# Macro Liquidity\nCites raw/macro.md",
+        citedRawFiles: ["raw/macro.md"],
+        linkedSlugs: ["evt-gpd-tail-risk"],
+        createdAt: now,
+        updatedAt: now,
+      })
+  );
+
+  // Update existing wikiPage succeeds
+  await assertSucceeds(
+    aliceDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("wikiPages")
+      .doc("macro-liquidity")
+      .update({
+        title: "Macro Liquidity Updated",
+        updatedAt: new Date(Date.now() - 500),
+      })
+  );
+
+  // Cross-user read & write denied on wikiPages
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("wikiPages").get()
+  );
+
+  // Append-only wikiLogs
+  await assertSucceeds(
+    aliceDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("wikiLogs")
+      .doc("log_1")
+      .set({
+        userId: ALICE_UID,
+        action: "INGEST",
+        target: "raw/macro.md",
+        detail: "Compiled [[macro-liquidity]]",
+        createdAt: now,
+      })
+  );
+  await assertFails(
+    aliceDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("wikiLogs")
+      .doc("log_1")
+      .update({ detail: "tampered" })
+  );
+
+  // Saved EVT / GPD scan
+  await assertSucceeds(
+    aliceDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("evtScans")
+      .doc("scan_1")
+      .set({
+        userId: ALICE_UID,
+        symbol: "BTC",
+        currentPrice: 94000.0,
+        targetPrice: 98000.0,
+        requiredMovePct: 4.25,
+        modelTailProbPct: 31.4,
+        marketImpliedProbPct: 22.0,
+        netEdgePct: 7.4,
+        verdict: "POSITIVE_EDGE",
+        sourceContract: "Polymarket BTC > $98K",
+        createdAt: now,
+      })
+  );
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("evtScans").get()
+  );
+});

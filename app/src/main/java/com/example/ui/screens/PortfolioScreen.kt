@@ -93,6 +93,13 @@ fun PortfolioScreen(
     val avgLatency = remember(allTrades) {
         if (allTrades.isEmpty()) 12L else allTrades.map { it.executionLatencyMs }.average().toLong()
     }
+    val consecutiveLosses = remember(closedTrades) {
+        var streak = 0
+        for (trade in closedTrades) {
+            if (trade.realizedPnlUsd < 0.0) streak++ else break
+        }
+        streak
+    }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -162,12 +169,19 @@ fun PortfolioScreen(
                             modifier = Modifier.weight(1f)
                         )
                         SummaryStatTile(
-                            label = "AVG EDGE LATENCY",
-                            value = "${avgLatency}ms",
-                            tint = ElectricCyan,
+                            label = "NOFX 3-STRIKE GUARD",
+                            value = if (consecutiveLosses >= 3) "HALT ($consecutiveLosses/3)" else "ARMED ($consecutiveLosses/3)",
+                            tint = if (consecutiveLosses >= 3) CrimsonCoral else SupersonicMint,
                             modifier = Modifier.weight(1f)
                         )
                     }
+
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "Avg Edge Latency: ${avgLatency}ms • HyperGrok human gate active",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
 
                     Spacer(modifier = Modifier.height(14.dp))
 

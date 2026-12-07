@@ -212,6 +212,179 @@ object AgentSkillCatalog {
                 - Maintain immutable audit timestamps.
             """.trimIndent(),
             accentHex = 0xFF0078D4
+        ),
+        AgentSkillRepo(
+            id = "claude_mem",
+            provider = "Claude-Mem",
+            repoTitle = "Claude Persistent Memory",
+            repoPath = "github.com/thedotmack/claude-mem",
+            starsLabel = "Community",
+            skillCountLabel = "Session Memory",
+            category = SkillCategory.ORCHESTRATOR,
+            tagline = "Captures episodic agent sessions, observations, and strategy post-mortems across runs.",
+            skillDirective = "Persist trading theses, failure post-mortems, and regime observations across sessions for continuous bot recall.",
+            skillMarkdownPreview = """
+                ---
+                name: claude-mem-episodic-recall
+                format: SKILL.md
+                role: cross-session-memory
+                ---
+                # Claude-Mem Session Hooks
+                - Capture thesis outcome & EVT regime context.
+                - Surface past slippage/loss lessons pre-trade.
+            """.trimIndent(),
+            accentHex = 0xFFA855F7
+        ),
+        AgentSkillRepo(
+            id = "google_skills",
+            provider = "Google",
+            repoTitle = "Google Agent Skills",
+            repoPath = "github.com/google/skills",
+            starsLabel = "Official",
+            skillCountLabel = "Structured Tools",
+            category = SkillCategory.ORCHESTRATOR,
+            tagline = "Portable SKILL.md tool definitions, grounded search, and multimodal workspace specs.",
+            skillDirective = "Use grounded structured schemas, zero-hallucination citations, and clean tool boundaries.",
+            skillMarkdownPreview = """
+                ---
+                name: google-grounded-skills
+                format: SKILL.md
+                role: grounded-tool-executor
+                ---
+                # Google Skills Protocol
+                - Ground every claim in telemetry or raw/ docs.
+                - Enforce strict JSON Schema contracts.
+            """.trimIndent(),
+            accentHex = 0xFF4285F4
+        ),
+        AgentSkillRepo(
+            id = "t3code",
+            provider = "Ping.gg",
+            repoTitle = "T3 Code Agent CLI",
+            repoPath = "github.com/pingdotgg/t3code",
+            starsLabel = "Open Source",
+            skillCountLabel = "Fast Coding",
+            category = SkillCategory.EDGE_CLOUD,
+            tagline = "Minimalist, razor-fast terminal agent harness for shipping trading scripts & hooks.",
+            skillDirective = "Generate ultra-clean Kotlin/TypeScript execution hooks with zero boilerplate and deterministic error handling.",
+            skillMarkdownPreview = """
+                ---
+                name: pingdotgg-t3code-harness
+                format: AGENTS.md
+                role: fast-code-builder
+                ---
+                # T3Code Rapid Harness
+                - Emit compact, type-safe execution specs.
+                - Verify bounds before dispatching scripts.
+            """.trimIndent(),
+            accentHex = 0xFFEC4899
+        ),
+        AgentSkillRepo(
+            id = "trading_agents_repo",
+            provider = "TauricResearch",
+            repoTitle = "TradingAgents",
+            repoPath = "github.com/TauricResearch/TradingAgents",
+            starsLabel = "124K",
+            skillCountLabel = "Multi-Agent Desk",
+            category = SkillCategory.FINANCE,
+            tagline = "Full institutional firm simulation: Analyst, Bull/Bear Debate, Trader & Risk Team.",
+            skillDirective = "Run structured Bull vs Bear thesis debate before approving directional paper trades.",
+            skillMarkdownPreview = """
+                ---
+                name: trading-agents-debate
+                format: AGENTS.md
+                role: multi-agent-firm
+                ---
+                # Bull vs Bear Debate Protocol
+                - Require counter-thesis stress test pre-entry.
+            """.trimIndent(),
+            accentHex = 0xFF00E5FF
+        ),
+        AgentSkillRepo(
+            id = "nofx_guard",
+            provider = "NOFX",
+            repoTitle = "NOFX 3-Strike Safety Engine",
+            repoPath = "github.com/NoFxAiOS/nofx",
+            starsLabel = "11K",
+            skillCountLabel = "3-Strike Guard",
+            category = SkillCategory.EDGE_CLOUD,
+            tagline = "Open-source autonomous execution with 3-strike losing streak kill switch.",
+            skillDirective = "Monitor consecutive losing trades; pause high-conviction leverage after 3 strikes until human review.",
+            skillMarkdownPreview = """
+                ---
+                name: nofx-three-strike-guard
+                format: SKILL.md
+                role: drawdown-killswitch
+                ---
+                # 3-Strike Kill Switch
+                - Count consecutive closed losses.
+                - Pause auto-sizing at strike == 3.
+            """.trimIndent(),
+            accentHex = 0xFFFF5252
+        ),
+        AgentSkillRepo(
+            id = "hypergrok_desk",
+            provider = "HyperGrok",
+            repoTitle = "HyperGrok 7-Agent Desk",
+            repoPath = "github.com/HyperGrok/hypergrok",
+            starsLabel = "300",
+            skillCountLabel = "7-Agent Perps",
+            category = SkillCategory.ORCHESTRATOR,
+            tagline = "7-agent Hyperliquid trading desk with explicit human approval gate before commit.",
+            skillDirective = "Enforce human-in-the-loop order confirmation and explicit leverage/liquidation sanity checks.",
+            skillMarkdownPreview = """
+                ---
+                name: hypergrok-approval-gate
+                format: AGENTS.md
+                role: human-gated-desk
+                ---
+                # HyperGrok Approval Gate
+                - Require explicit trader confirmation on tail plays.
+            """.trimIndent(),
+            accentHex = 0xFFFFB020
+        ),
+        AgentSkillRepo(
+            id = "polymarket_evt",
+            provider = "Polymarket",
+            repoTitle = "Polymarket Agents + EVT",
+            repoPath = "github.com/Polymarket/agents",
+            starsLabel = "3.8K",
+            skillCountLabel = "Binary Tail Edge",
+            category = SkillCategory.ML_QUANT,
+            tagline = "Autonomous prediction market edge detection combining GPD tail math and implied odds.",
+            skillDirective = "Evaluate GPD tail exceedance P(M > x) vs market-implied odds after fees before allocating.",
+            skillMarkdownPreview = """
+                ---
+                name: polymarket-evt-edge
+                format: SKILL.md
+                role: tail-probability-arb
+                ---
+                # EVT / GPD Tail Arb
+                - Compute r = ln(S_target / S_0).
+                - Trade only when Net Edge >= +2.5%.
+            """.trimIndent(),
+            accentHex = 0xFF00E676
+        ),
+        AgentSkillRepo(
+            id = "kronos_quant",
+            provider = "Kronos",
+            repoTitle = "Kronos Foundation Candles",
+            repoPath = "github.com/shiyu-coder/Kronos",
+            starsLabel = "AAAI 2026",
+            skillCountLabel = "K-Line Model",
+            category = SkillCategory.ML_QUANT,
+            tagline = "Open K-line foundation model alongside Freqtrade (50K★), NautilusTrader (31K★) & Hummingbot MCP.",
+            skillDirective = "Extract multi-horizon candle volatility regimes and feed fat-tail thresholds into risk sizing.",
+            skillMarkdownPreview = """
+                ---
+                name: kronos-kline-forecaster
+                format: SKILL.md
+                role: candle-foundation-model
+                ---
+                # Kronos K-Line Forecasting
+                - Estimate fat-tail volatility clusters from price series.
+            """.trimIndent(),
+            accentHex = 0xFF38BDF8
         )
     )
 
@@ -572,6 +745,232 @@ object AgentSkillCatalog {
                 - Keep terminal rationale sharp and scannable.
             """.trimIndent(),
             accentHex = 0xFF00E5FF
+        ),
+        AgentSkill(
+            id = "polymarket_evt",
+            repoId = "polymarket_evt",
+            provider = "Polymarket",
+            name = "Hypersonic EVT / GPD Tail Edge Scanner",
+            slug = "polymarket/evt-gpd-edge-scanner",
+            version = "v2.0.0",
+            format = SkillFormat.SKILL_MD,
+            category = SkillCategory.ML_QUANT,
+            workflowStage = WorkflowStage.SIGNAL_ML,
+            latencyImpactMs = 3,
+            starsLabel = "3.8K",
+            repoPath = "github.com/Polymarket/agents",
+            summary = "Computes Peaks-Over-Threshold GPD exceedance P(M > x) from log returns r=ln(S_t/S_0) without Gaussian assumptions.",
+            capabilities = listOf("EVT Log-Returns", "GPD Fat Tail", "Fee-Adjusted Edge"),
+            skillDirective = "Compare GPD tail exceedance P(M > x) = p_u * [1 + xi*(x-u)/beta]^(-1/xi) against implied market odds and flag positive edge.",
+            skillMarkdown = """
+                ---
+                name: evt-gpd-edge-scanner
+                source: github.com/Polymarket/agents
+                stage: SIGNAL_ML
+                format: SKILL.md
+                ---
+                # Hypersonic EVT / GPD Tail Scanner
+                - Split upper/lower tail log returns r = ln(S_t / S_0).
+                - Require Net Edge >= +2.5% above fees before signal.
+            """.trimIndent(),
+            accentHex = 0xFF00E676
+        ),
+        AgentSkill(
+            id = "kronos_quant",
+            repoId = "kronos_quant",
+            provider = "Kronos",
+            name = "Kronos K-Line Volatility Tokenizer",
+            slug = "kronos/kline-volatility-model",
+            version = "v1.4.0",
+            format = SkillFormat.SKILL_MD,
+            category = SkillCategory.ML_QUANT,
+            workflowStage = WorkflowStage.SIGNAL_ML,
+            latencyImpactMs = 4,
+            starsLabel = "AAAI 2026",
+            repoPath = "github.com/shiyu-coder/Kronos",
+            summary = "Foundation candlestick model projecting upper/lower volatility expansion clusters into EVT thresholds.",
+            capabilities = listOf("K-Line Tokens", "Tail Cluster", "Volatility Regime"),
+            skillDirective = "Tokenize recent OHLC sparkline clusters to calibrate EVT threshold u and breakout target dispersion.",
+            skillMarkdown = """
+                ---
+                name: kronos-kline-volatility
+                source: github.com/shiyu-coder/Kronos
+                stage: SIGNAL_ML
+                format: SKILL.md
+                ---
+                # Kronos K-Line Volatility Tokenizer
+                - Calibrate tail threshold u from 7d clustered volatility.
+            """.trimIndent(),
+            accentHex = 0xFF38BDF8
+        ),
+        AgentSkill(
+            id = "trading_agents_debate",
+            repoId = "trading_agents_repo",
+            provider = "TauricResearch",
+            name = "TradingAgents Bull / Bear Debate",
+            slug = "tauric/bull-bear-committee",
+            version = "v3.0.0",
+            format = SkillFormat.AGENTS_MD,
+            category = SkillCategory.FINANCE,
+            workflowStage = WorkflowStage.RISK_QUANT,
+            latencyImpactMs = 4,
+            starsLabel = "124K",
+            repoPath = "github.com/TauricResearch/TradingAgents",
+            summary = "Runs adversarial Bull vs Bear research debate before Risk Committee approves position sizing.",
+            capabilities = listOf("Bull/Bear Debate", "Adversarial Risk", "Thesis Gate"),
+            skillDirective = "Explicitly weigh both the Bull catalyst and Bear invalidation case before sizing.",
+            skillMarkdown = """
+                ---
+                name: tradingagents-bull-bear-committee
+                source: github.com/TauricResearch/TradingAgents
+                stage: RISK_QUANT
+                format: AGENTS.md
+                ---
+                # TradingAgents Bull / Bear Committee
+                - Include strongest Bear counter-argument in rationale.
+            """.trimIndent(),
+            accentHex = 0xFF00E5FF
+        ),
+        AgentSkill(
+            id = "nofx_three_strike",
+            repoId = "nofx_guard",
+            provider = "NOFX",
+            name = "NOFX 3-Strike Drawdown Kill Switch",
+            slug = "nofx/three-strike-killswitch",
+            version = "v1.8.0",
+            format = SkillFormat.SKILL_MD,
+            category = SkillCategory.EDGE_CLOUD,
+            workflowStage = WorkflowStage.RISK_QUANT,
+            latencyImpactMs = 1,
+            starsLabel = "11K",
+            repoPath = "github.com/NoFxAiOS/nofx",
+            summary = "Automatically halts high-leverage auto-execution after 3 consecutive closed losing trades.",
+            capabilities = listOf("3-Strike Halt", "Streak Monitor", "Loss Cap"),
+            skillDirective = "Enforce conservative sizing or HOLD if recent trade streak shows 3 consecutive realized losses.",
+            skillMarkdown = """
+                ---
+                name: nofx-three-strike-killswitch
+                source: github.com/NoFxAiOS/nofx
+                stage: RISK_QUANT
+                format: SKILL.md
+                ---
+                # NOFX 3-Strike Kill Switch
+                - Count consecutive closed losses.
+                - Require manual trader unlock at strike >= 3.
+            """.trimIndent(),
+            accentHex = 0xFFFF5252
+        ),
+        AgentSkill(
+            id = "claude_mem",
+            repoId = "claude_mem",
+            provider = "Claude-Mem",
+            name = "Claude-Mem Persistent Strategy Recall",
+            slug = "thedotmack/claude-mem-recall",
+            version = "v1.3.0",
+            format = SkillFormat.SKILL_MD,
+            category = SkillCategory.ORCHESTRATOR,
+            workflowStage = WorkflowStage.ORCHESTRATION,
+            latencyImpactMs = 2,
+            starsLabel = "Open Source",
+            repoPath = "github.com/thedotmack/claude-mem",
+            summary = "Retains episodic trade lessons, winning skill mixes, and regime memory across bot sessions.",
+            capabilities = listOf("Episodic Memory", "Post-Mortem Sync", "Wiki Hook"),
+            skillDirective = "Reference prior regime lessons and [[wikilink]] institutional knowledge before emitting signal.",
+            skillMarkdown = """
+                ---
+                name: claude-mem-recall
+                source: github.com/thedotmack/claude-mem
+                stage: ORCHESTRATION
+                format: SKILL.md
+                ---
+                # Claude-Mem Persistent Recall
+                - Capture trade rationale + EVT tail state into wiki/.
+            """.trimIndent(),
+            accentHex = 0xFFA855F7
+        ),
+        AgentSkill(
+            id = "google_skills",
+            repoId = "google_skills",
+            provider = "Google",
+            name = "Google Grounded Agent Primitives",
+            slug = "google/grounded-skill-core",
+            version = "v2.5.0",
+            format = SkillFormat.SKILL_MD,
+            category = SkillCategory.ORCHESTRATOR,
+            workflowStage = WorkflowStage.ORCHESTRATION,
+            latencyImpactMs = 2,
+            starsLabel = "Official",
+            repoPath = "github.com/google/skills",
+            summary = "Official Google skill definitions enforcing source grounding, schema fidelity, and honest unknowns.",
+            capabilities = listOf("Grounded Citations", "Schema Strict", "No Hallucination"),
+            skillDirective = "Cite only verified live telemetry and wiki/ facts; emit HOLD if conviction lacks grounded evidence.",
+            skillMarkdown = """
+                ---
+                name: google-grounded-skill-core
+                source: github.com/google/skills
+                stage: ORCHESTRATION
+                format: SKILL.md
+                ---
+                # Google Grounded Primitives
+                - Cite telemetry & raw/ evidence only; never invent figures.
+            """.trimIndent(),
+            accentHex = 0xFF4285F4
+        ),
+        AgentSkill(
+            id = "hypergrok_approval",
+            repoId = "hypergrok_desk",
+            provider = "HyperGrok",
+            name = "HyperGrok 7-Agent Human Approval",
+            slug = "hypergrok/human-approval-gate",
+            version = "v1.1.0",
+            format = SkillFormat.AGENTS_MD,
+            category = SkillCategory.ORCHESTRATOR,
+            workflowStage = WorkflowStage.ORCHESTRATION,
+            latencyImpactMs = 2,
+            starsLabel = "300",
+            repoPath = "github.com/HyperGrok/hypergrok",
+            summary = "Coordinates 7 specialist trading agents with explicit human approval prior to execution.",
+            capabilities = listOf("7-Agent Desk", "Human Sign-Off", "Liquidation Check"),
+            skillDirective = "Present clear entry, target, and stop-loss parameters for trader sign-off prior to order dispatch.",
+            skillMarkdown = """
+                ---
+                name: hypergrok-human-approval-gate
+                source: github.com/HyperGrok/hypergrok
+                stage: ORCHESTRATION
+                format: AGENTS.md
+                ---
+                # HyperGrok Human Approval Gate
+                - Require explicit confirmation on aggressive allocations.
+            """.trimIndent(),
+            accentHex = 0xFFFFB020
+        ),
+        AgentSkill(
+            id = "t3code_harness",
+            repoId = "t3code",
+            provider = "Ping.gg",
+            name = "T3Code Supersonic Hook Compiler",
+            slug = "pingdotgg/t3code-hook-compiler",
+            version = "v1.6.0",
+            format = SkillFormat.AGENTS_MD,
+            category = SkillCategory.EDGE_CLOUD,
+            workflowStage = WorkflowStage.EXECUTION_AUDIT,
+            latencyImpactMs = 1,
+            starsLabel = "Open Source",
+            repoPath = "github.com/pingdotgg/t3code",
+            summary = "Compiles ultra-compact deterministic execution webhooks alongside Freqtrade & Hummingbot MCP specs.",
+            capabilities = listOf("Fast Harness", "Hummingbot MCP", "Zero Boilerplate"),
+            skillDirective = "Emit razor-clean, deterministic AGENTS.md execution hooks with zero redundant fluff.",
+            skillMarkdown = """
+                ---
+                name: t3code-hook-compiler
+                source: github.com/pingdotgg/t3code
+                stage: EXECUTION_AUDIT
+                format: AGENTS.md
+                ---
+                # T3Code Supersonic Hook Compiler
+                - Compile concise executable AGENTS.md spec (<15 lines).
+            """.trimIndent(),
+            accentHex = 0xFFEC4899
         )
     )
 

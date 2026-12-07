@@ -230,3 +230,76 @@ data class BotSignalSynthesis(
     val agentsMd: String,
     val skillIds: List<String>
 )
+
+@Keep
+@IgnoreExtraProperties
+data class CloudWikiPage(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val slug: String = "",
+    val title: String = "",
+    val oneLineSummary: String = "",
+    val bodyMarkdown: String = "",
+    val citedRawFiles: List<String> = emptyList(),
+    val linkedSlugs: List<String> = emptyList(),
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class CloudWikiLog(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val action: String = "INGEST",
+    val target: String = "",
+    val detail: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class EvtEdgeScan(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val symbol: String = "BTC",
+    val currentPrice: Double = 0.0,
+    val targetPrice: Double = 0.0,
+    val requiredMovePct: Double = 0.0,
+    val modelTailProbPct: Double = 0.0,
+    val marketImpliedProbPct: Double = 0.0,
+    val netEdgePct: Double = 0.0,
+    val verdict: String = "FAIR_VALUE",
+    val sourceContract: String = "Custom Target",
+    @ServerTimestamp val createdAt: Timestamp? = null
+)
+
+data class PolymarketContract(
+    val id: String,
+    val question: String,
+    val slug: String,
+    val impliedYesOddsPct: Double,
+    val volume24hUsd: Double
+)
+
+data class HyperliquidPerpMetric(
+    val symbol: String,
+    val markPrice: Double,
+    val fundingRateHourly: Double,
+    val openInterest: Double
+)
+
+enum class ConnectorHealth(val label: String) {
+    CONNECTED("CONNECTED"),
+    DEGRADED("DEGRADED"),
+    CONNECTING("CONNECTING")
+}
+
+data class BackendConnectorStatus(
+    val id: String,
+    val name: String,
+    val endpoint: String,
+    val health: ConnectorHealth,
+    val detail: String
+)
+

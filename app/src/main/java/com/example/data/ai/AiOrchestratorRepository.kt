@@ -23,6 +23,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
+import java.util.Locale
 
 private const val TAG = "AiOrchestratorRepo"
 private const val PRIMARY_TIMEOUT_MS = 25_000L
@@ -142,10 +143,21 @@ class AiOrchestratorRepository {
             val last = ticker.sparkline7d.last()
             val min = ticker.sparkline7d.minOrNull() ?: last
             val max = ticker.sparkline7d.maxOrNull() ?: last
-            "7d start=${String.format("%.2f", first)}, 7d low=${String.format("%.2f", min)}, 7d high=${String.format("%.2f", max)}, latest=${String.format("%.2f", last)}"
+            "7d start=${String.format(Locale.US, "%.2f", first)}, 7d low=${String.format(Locale.US, "%.2f", min)}, 7d high=${String.format(Locale.US, "%.2f", max)}, latest=${String.format(Locale.US, "%.2f", last)}"
         } else {
-            "latest=${String.format("%.2f", ticker.priceUsd)}"
+            "latest=${String.format(Locale.US, "%.2f", ticker.priceUsd)}"
         }
+
+        val upperTail = com.example.data.quant.EvtGpdEngine.fitTailPot(
+            prices = ticker.sparkline7d,
+            tailSide = com.example.data.quant.TailSide.UPPER
+        )
+        val lowerTail = com.example.data.quant.EvtGpdEngine.fitTailPot(
+            prices = ticker.sparkline7d,
+            tailSide = com.example.data.quant.TailSide.LOWER
+        )
+        val pUp3 = com.example.data.quant.EvtGpdEngine.exceedanceProbability(kotlin.math.ln(1.03), upperTail) * 100.0
+        val pDown3 = com.example.data.quant.EvtGpdEngine.exceedanceProbability(kotlin.math.ln(1.03), lowerTail) * 100.0
 
         val skillsPrompt = skills.joinToString("\n") { skill ->
             "- [${skill.workflowStage.shortLabel} | ${skill.provider} :: ${skill.name} (${skill.slug})]: ${skill.skillDirective}"
@@ -155,10 +167,14 @@ class AiOrchestratorRepository {
             LIVE MARKET TELEMETRY (${ticker.sourceLabel}):
             Asset: ${ticker.name} (${ticker.symbol})
             Current Price USD: ${ticker.priceUsd}
-            24h Change: ${String.format("%.2f", ticker.change24hPct)}%
+            24h Change: ${String.format(Locale.US, "%.2f", ticker.change24hPct)}%
             24h High / Low: ${ticker.high24h} / ${ticker.low24h}
-            24h Volume USD: ${String.format("%.0f", ticker.volume24hUsd)}
+            24h Volume USD: ${String.format(Locale.US, "%.0f", ticker.volume24hUsd)}
             Trend Summary: $sparkSummary
+
+            EVT / GENERALIZED PARETO DISTRIBUTION (GPD) TAIL METRICS:
+            - Upper Tail: xi=${String.format(Locale.US, "%.3f", upperTail.shapeXi)}, beta=${String.format(Locale.US, "%.4f", upperTail.scaleBeta)}, p_u=${String.format(Locale.US, "%.2f", upperTail.exceedanceRatePu)}, P(+3% tail)=${String.format(Locale.US, "%.1f", pUp3)}%
+            - Lower Tail: xi=${String.format(Locale.US, "%.3f", lowerTail.shapeXi)}, beta=${String.format(Locale.US, "%.4f", lowerTail.scaleBeta)}, p_u=${String.format(Locale.US, "%.2f", lowerTail.exceedanceRatePu)}, P(-3% crash)=${String.format(Locale.US, "%.1f", pDown3)}%
 
             RISK PROFILE: ${riskProfile.label} (max position ${(riskProfile.maxPositionPct * 100).toInt()}%, default stop ${(riskProfile.stopLossPct * 100).toInt()}%)
 
@@ -166,7 +182,7 @@ class AiOrchestratorRepository {
             $skillsPrompt
 
             TRADER DIRECTIVE:
-            ${userDirective.ifBlank { "Synthesize the highest-conviction setup using our synced workflow skills and manage downside risk tightly." }}
+            ${userDirective.ifBlank { "Synthesize the highest-conviction setup using our synced workflow skills and EVT/GPD tail asymmetry." }}
         """.trimIndent()
 
         val jsonString = runWithFallback { model ->
@@ -216,5 +232,72 @@ class AiOrchestratorRepository {
             agentsMd = obj.optString("agentsMd", "# AGENTS.md\nOrchestrated by Supersonic Bot").take(2500),
             skillIds = skills.map { it.id }
         )
+    }
+
+    suspend fun ingestRawNoteToWiki(
+        rawFilename: String,
+        rawContent: String,
+        existingSlugs: List<String>
+    ): Triple<String, String, List<String>> {
+        val wikiSchema = Schema.obj(
+            properties = mapOf(
+                "slug" to Schema.string(description = "Lowercase hyphenated page slug, e.g. macro-liquidity-regime"),
+                "title" to Schema.string(description = "Concise human title for wiki page"),
+                "oneLineSummary" to Schema.string(description = "Exactly one crisp sentence for wiki/index.md"),
+                "takeawaysAndMarkdown" to Schema.string(description = "3 key takeaways + clean Markdown using [[wikilink]] syntax and citing rawFilename")
+            )
+        )
+        val config = generationConfig {
+            responseMimeType = "application/json"
+            responseSchema = wikiSchema
+            maxOutputTokens = 2048
+            thinkingConfig = thinkingConfig { thinkingLevel = ThinkingLevel.LOW }
+        }
+        val primaryWikiModel = Firebase.ai.generativeModel(
+            modelName = "gemini-4-hydrogen",
+            generationConfig = config
+        )
+        val fallbackWikiModel = Firebase.ai.generativeModel(
+            modelName = "gemini-3.5-flash-lite",
+            generationConfig = generationConfig {
+                responseMimeType = "application/json"
+                responseSchema = wikiSchema
+                maxOutputTokens = 2048
+                thinkingConfig = thinkingConfig { thinkingLevel = ThinkingLevel.MINIMAL }
+            }
+        )
+        val prompt = """
+            Follow Karpathy's LLM Wiki rules strictly:
+            - Cite source file: $rawFilename
+            - Existing [[wikilink]] slugs available: ${existingSlugs.joinToString(", ")}
+            - Return 3 key takeaways + clean Markdown referencing existing slugs where relevant. Never invent unstated facts.
+            
+            RAW CONTENT:
+            $rawContent
+        """.trimIndent()
+        val resp = try {
+            withTimeout(PRIMARY_TIMEOUT_MS) { primaryWikiModel.generateContent(prompt) }
+        } catch (e: TimeoutCancellationException) {
+            currentCoroutineContext().ensureActive()
+            Log.w(TAG, "Primary wiki ingest timed out; falling back", e)
+            withTimeout(FALLBACK_TIMEOUT_MS) { fallbackWikiModel.generateContent(prompt) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (!isTransientAiFailure(e)) throw e
+            Log.w(TAG, "Primary wiki ingest hit transient error; falling back", e)
+            withTimeout(FALLBACK_TIMEOUT_MS) { fallbackWikiModel.generateContent(prompt) }
+        }
+        val text = resp.text.orEmpty()
+        val obj = JSONObject(text)
+        val slug = obj.optString("slug", "ingested-note")
+            .lowercase()
+            .replace(Regex("[^a-z0-9\\-]+"), "-")
+            .trim('-')
+            .ifBlank { "ingested-note" }
+        val title = obj.optString("title", "Ingested Knowledge Note")
+        val summary = obj.optString("oneLineSummary", "Ingested note from $rawFilename")
+        val markdown = obj.optString("takeawaysAndMarkdown", rawContent)
+        return Triple(slug, "$title||$summary", listOf(markdown))
     }
 }

@@ -210,6 +210,17 @@ private fun SupersonicBotShell(
     val workflowSyncStatus by tradingViewModel.workflowSyncStatus.collectAsStateWithLifecycle()
     val bannerMessage by tradingViewModel.userBannerMessage.collectAsStateWithLifecycle()
     val isMutating by tradingViewModel.isMutating.collectAsStateWithLifecycle()
+    val pendingBossDirective by tradingViewModel.pendingBossDirective.collectAsStateWithLifecycle()
+    val wikiRawSources by tradingViewModel.wikiRawSources.collectAsStateWithLifecycle()
+    val wikiPages by tradingViewModel.wikiPages.collectAsStateWithLifecycle()
+    val wikiLogs by tradingViewModel.wikiLogs.collectAsStateWithLifecycle()
+    val wikiQueryResult by tradingViewModel.wikiQueryResult.collectAsStateWithLifecycle()
+    val wikiLintIssues by tradingViewModel.wikiLintIssues.collectAsStateWithLifecycle()
+    val isWikiIngesting by tradingViewModel.isWikiIngesting.collectAsStateWithLifecycle()
+    val connectorStatuses by tradingViewModel.connectorStatuses.collectAsStateWithLifecycle()
+    val polymarketContracts by tradingViewModel.polymarketContracts.collectAsStateWithLifecycle()
+    val hyperliquidPerps by tradingViewModel.hyperliquidPerps.collectAsStateWithLifecycle()
+    val evtScans by tradingViewModel.evtScansState.collectAsStateWithLifecycle()
 
     var currentTabName by rememberSaveable { mutableStateOf(BotTab.TERMINAL.name) }
     val currentTab = remember(currentTabName) {
@@ -470,7 +481,16 @@ private fun SupersonicBotShell(
                                         },
                                         onSyncPendingWorkflow = { tradingViewModel.syncWorkflowToDashboard() },
                                         onOpenBossAi = { currentTabName = BotTab.ORCHESTRATOR.name },
-                                        onOpenSkillMixer = { currentTabName = BotTab.SKILLS.name }
+                                        onOpenSkillMixer = { currentTabName = BotTab.SKILLS.name },
+                                        onSendEvtToBoss = { directive ->
+                                            tradingViewModel.stageBossDirective(directive)
+                                            currentTabName = BotTab.ORCHESTRATOR.name
+                                        },
+                                        connectorStatuses = connectorStatuses,
+                                        polymarketContracts = polymarketContracts,
+                                        hyperliquidPerps = hyperliquidPerps,
+                                        evtScans = evtScans,
+                                        onSaveEvtScan = tradingViewModel::saveEvtEdgeScan
                                     )
 
                                     BotTab.SKILLS -> SkillMixerScreen(
@@ -485,7 +505,18 @@ private fun SupersonicBotShell(
                                         },
                                         onApplyPreset = tradingViewModel::applySkillPreset,
                                         onSyncWorkflow = { tradingViewModel.syncWorkflowToDashboard() },
-                                        onDiscardChanges = tradingViewModel::discardStagedChanges
+                                        onDiscardChanges = tradingViewModel::discardStagedChanges,
+                                        wikiRawSources = wikiRawSources,
+                                        wikiPages = wikiPages,
+                                        wikiLogs = wikiLogs,
+                                        wikiQueryResult = wikiQueryResult,
+                                        wikiLintIssues = wikiLintIssues,
+                                        isWikiIngesting = isWikiIngesting,
+                                        onIngestWikiNote = tradingViewModel::ingestNoteToWiki,
+                                        onRunWikiQuery = tradingViewModel::runWikiQuery,
+                                        onPromoteWikiQuery = tradingViewModel::promoteWikiAnswer,
+                                        onRunWikiLint = tradingViewModel::runWikiLint,
+                                        onShowMessage = tradingViewModel::showBannerMessage
                                     )
 
                                     BotTab.ORCHESTRATOR -> BossOrchestratorScreen(
@@ -510,7 +541,9 @@ private fun SupersonicBotShell(
                                         },
                                         onSaveSynthesis = tradingViewModel::saveSynthesizedStrategy,
                                         onUpdateStrategyStatus = tradingViewModel::updateStrategyStatus,
-                                        onOpenSkillMixer = { currentTabName = BotTab.SKILLS.name }
+                                        onOpenSkillMixer = { currentTabName = BotTab.SKILLS.name },
+                                        pendingDirective = pendingBossDirective,
+                                        onConsumePendingDirective = tradingViewModel::clearPendingBossDirective
                                     )
 
                                     BotTab.PORTFOLIO -> PortfolioScreen(

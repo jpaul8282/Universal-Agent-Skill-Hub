@@ -2,7 +2,10 @@ package com.example.data.network
 
 import com.squareup.moshi.Json
 import com.squareup.moshi.JsonClass
+import okhttp3.RequestBody
+import retrofit2.http.Body
 import retrofit2.http.GET
+import retrofit2.http.POST
 import retrofit2.http.Query
 
 @JsonClass(generateAdapter = true)
@@ -58,4 +61,34 @@ interface CoinCapApi {
     suspend fun getAssets(
         @Query("ids") ids: String = "bitcoin,ethereum,solana,avalanche,chainlink,xrp,near-protocol,sui"
     ): CoinCapResponseDto
+}
+
+// ---- Polymarket Gamma Backend Connector ----
+
+@JsonClass(generateAdapter = true)
+data class PolymarketMarketDto(
+    @Json(name = "id") val id: String?,
+    @Json(name = "question") val question: String?,
+    @Json(name = "slug") val slug: String?,
+    @Json(name = "outcomePrices") val outcomePrices: String?,
+    @Json(name = "volume24hr") val volume24hr: Double?,
+    @Json(name = "liquidity") val liquidity: String?
+)
+
+interface PolymarketGammaApi {
+    @GET("markets")
+    suspend fun getActiveMarkets(
+        @Query("active") active: Boolean = true,
+        @Query("closed") closed: Boolean = false,
+        @Query("order") order: String = "volume24hr",
+        @Query("ascending") ascending: Boolean = false,
+        @Query("limit") limit: Int = 15
+    ): List<PolymarketMarketDto>
+}
+
+// ---- Hyperliquid Perpetuals Connector ----
+
+interface HyperliquidInfoApi {
+    @POST("info")
+    suspend fun getMetaAndAssetCtxs(@Body body: RequestBody): okhttp3.ResponseBody
 }
