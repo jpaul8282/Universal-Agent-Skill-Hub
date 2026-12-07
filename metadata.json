@@ -1,0 +1,6 @@
+{
+  "name": "Supersonic Bot",
+  "description": "AI-orchestrated trading bot mixing open-source SKILL.md and AGENTS.md agent skills with live market telemetry and paper execution.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

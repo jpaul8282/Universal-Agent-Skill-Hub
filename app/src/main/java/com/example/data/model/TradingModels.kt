@@ -1,0 +1,232 @@
+package com.example.data.model
+
+import androidx.annotation.Keep
+import com.google.firebase.Timestamp
+import com.google.firebase.firestore.DocumentId
+import com.google.firebase.firestore.IgnoreExtraProperties
+import com.google.firebase.firestore.ServerTimestamp
+
+enum class RiskProfile(val label: String, val maxPositionPct: Double, val stopLossPct: Double) {
+    CONSERVATIVE("Conservative", 0.08, 0.02),
+    BALANCED("Balanced", 0.15, 0.04),
+    SUPERSONIC("Supersonic", 0.30, 0.06);
+
+    companion object {
+        fun fromRaw(raw: String?): RiskProfile =
+            entries.firstOrNull { it.name == raw } ?: SUPERSONIC
+    }
+}
+
+enum class SignalAction {
+    BUY,
+    SELL,
+    HOLD;
+
+    companion object {
+        fun fromRaw(raw: String?): SignalAction =
+            entries.firstOrNull { it.name == raw?.uppercase() } ?: HOLD
+    }
+}
+
+enum class StrategyStatus {
+    ACTIVE,
+    PAUSED,
+    ARCHIVED;
+
+    companion object {
+        fun fromRaw(raw: String?): StrategyStatus =
+            entries.firstOrNull { it.name == raw } ?: ACTIVE
+    }
+}
+
+enum class TradeSide {
+    BUY,
+    SELL;
+
+    companion object {
+        fun fromRaw(raw: String?): TradeSide =
+            entries.firstOrNull { it.name == raw } ?: BUY
+    }
+}
+
+enum class TradeStatus {
+    FILLED,
+    CLOSED;
+
+    companion object {
+        fun fromRaw(raw: String?): TradeStatus =
+            entries.firstOrNull { it.name == raw } ?: FILLED
+    }
+}
+
+@Keep
+@IgnoreExtraProperties
+data class TradingAccount(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val displayName: String = "Quant Trader",
+    val cashBalanceUsd: Double = 100000.0,
+    val riskProfile: String = RiskProfile.SUPERSONIC.name,
+    val activeBotName: String = "Mach-3 Alpha Stack",
+    val activeSkillIds: List<String> = listOf(
+        "aws_boss_orch",
+        "anthropic_finance",
+        "hf_finbert",
+        "nvidia_cuda_quant",
+        "cloudflare_edge"
+    ),
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class BotStrategy(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val name: String = "",
+    val symbol: String = "BTC",
+    val signalAction: String = SignalAction.HOLD.name,
+    val confidence: Long = 0L,
+    val entryPrice: Double = 0.0,
+    val targetPrice: Double = 0.0,
+    val stopLoss: Double = 0.0,
+    val rationale: String = "",
+    val agentsMd: String = "",
+    val skillIds: List<String> = emptyList(),
+    val status: String = StrategyStatus.ACTIVE.name,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class PaperTrade(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val symbol: String = "",
+    val assetName: String = "",
+    val side: String = TradeSide.BUY.name,
+    val quantity: Double = 0.0,
+    val priceUsd: Double = 0.0,
+    val totalUsd: Double = 0.0,
+    val strategyName: String = "",
+    val skillComboSummary: String = "",
+    val executionLatencyMs: Long = 12L,
+    val realizedPnlUsd: Double = 0.0,
+    val status: String = TradeStatus.FILLED.name,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+enum class SkillCategory(val label: String) {
+    ORCHESTRATOR("Boss Orchestrator"),
+    FINANCE("Finance & Research"),
+    ML_QUANT("ML & GPU Quant"),
+    EDGE_CLOUD("Edge & Cloud Infra"),
+    REPORTING("Docs & Telemetry")
+}
+
+enum class SkillFormat(val badge: String) {
+    SKILL_MD("SKILL.md"),
+    AGENTS_MD("AGENTS.md"),
+    HYBRID("SKILL.md + AGENTS.md")
+}
+
+enum class WorkflowStage(
+    val stepNumber: Int,
+    val shortLabel: String,
+    val fullTitle: String
+) {
+    SIGNAL_ML(1, "Signal & ML", "Signal Detection & ML Scoring"),
+    RISK_QUANT(2, "Risk & Quant", "Institutional Risk & GPU Quant"),
+    ORCHESTRATION(3, "Boss AI", "Multi-Agent Consensus & Routing"),
+    EXECUTION_AUDIT(4, "Edge & Audit", "Edge Execution & Telemetry Audit")
+}
+
+data class AgentSkillRepo(
+    val id: String,
+    val provider: String,
+    val repoTitle: String,
+    val repoPath: String,
+    val starsLabel: String,
+    val skillCountLabel: String,
+    val category: SkillCategory,
+    val tagline: String,
+    val skillDirective: String,
+    val skillMarkdownPreview: String,
+    val accentHex: Long
+)
+
+data class AgentSkill(
+    val id: String,
+    val repoId: String,
+    val provider: String,
+    val name: String,
+    val slug: String,
+    val version: String,
+    val format: SkillFormat,
+    val category: SkillCategory,
+    val workflowStage: WorkflowStage,
+    val latencyImpactMs: Int,
+    val starsLabel: String,
+    val repoPath: String,
+    val summary: String,
+    val capabilities: List<String>,
+    val skillDirective: String,
+    val skillMarkdown: String,
+    val accentHex: Long
+)
+
+data class WorkflowStageSnapshot(
+    val stage: WorkflowStage,
+    val activeSkills: List<AgentSkill>
+) {
+    val isCovered: Boolean get() = activeSkills.isNotEmpty()
+}
+
+data class IntegratedWorkflow(
+    val botName: String,
+    val syncedSkills: List<AgentSkill>,
+    val stages: List<WorkflowStageSnapshot>,
+    val estimatedLatencyMs: Int,
+    val coveredStageCount: Int,
+    val totalStageCount: Int = WorkflowStage.entries.size
+) {
+    val readinessPct: Int
+        get() = ((coveredStageCount.toFloat() / totalStageCount.toFloat()) * 100f).toInt()
+}
+
+sealed interface WorkflowSyncStatus {
+    data object Synced : WorkflowSyncStatus
+    data object Syncing : WorkflowSyncStatus
+    data class PendingChanges(val stagedIds: List<String>) : WorkflowSyncStatus
+}
+
+data class MarketTicker(
+    val id: String,
+    val symbol: String,
+    val name: String,
+    val priceUsd: Double,
+    val change24hPct: Double,
+    val high24h: Double,
+    val low24h: Double,
+    val volume24hUsd: Double,
+    val marketCapUsd: Double,
+    val sparkline7d: List<Double>,
+    val sourceLabel: String
+)
+
+data class BotSignalSynthesis(
+    val strategyName: String,
+    val symbol: String,
+    val signalAction: SignalAction,
+    val confidence: Int,
+    val entryPrice: Double,
+    val targetPrice: Double,
+    val stopLoss: Double,
+    val positionSizePct: Double,
+    val rationale: String,
+    val agentsMd: String,
+    val skillIds: List<String>
+)
