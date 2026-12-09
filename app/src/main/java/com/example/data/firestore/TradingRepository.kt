@@ -159,6 +159,34 @@ class TradingRepository(
         }
     }
 
+    suspend fun updateAccountProfile(
+        userId: String,
+        displayName: String,
+        activeBotName: String,
+        riskProfile: RiskProfile
+    ): Result<Unit> {
+        val path = "users/$userId"
+        return try {
+            val uid = requireUserId(userId)
+            val safeDisplayName = displayName.trim().ifBlank { "Quant Trader" }.take(80)
+            val safeBotName = activeBotName.trim().ifBlank { "Mach-3 Alpha Stack" }.take(60)
+            db.collection("users").document(uid).update(
+                mapOf(
+                    "displayName" to safeDisplayName,
+                    "activeBotName" to safeBotName,
+                    "riskProfile" to riskProfile.name,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
     suspend fun resetPaperBalance(userId: String): Result<Unit> {
         val path = "users/$userId"
         return try {

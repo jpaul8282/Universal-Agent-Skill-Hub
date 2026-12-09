@@ -36,10 +36,13 @@ Welcome to **Supersonic Bot**, your mobile quantitative trading terminal, multi-
 
 ---
 
-## 5. Portfolio Tab — Aegis Grid, Coinbase Wallet Payouts & Ledger
-1. **Aegis Supervision Grid Card:** Monitor your 4 security grid nodes (`Identity Mesh`, `Prompt Firewall`, `Risk Supervisor`, `Treasury & Egress`), toggle **Strict Supervision Mode**, run an on-demand **Identity & Grid Sweep**, and inspect recent `ALLOW` / `FLAGGED` / `BLOCKED` events.
-2. **Coinbase Wallet Payouts Card:**
+## 5. Portfolio Tab — User Profile, Account Settings, Aegis Grid & Coinbase Wallet
+1. **User Profile & Account Settings Card:**
+   - View your Google Credential Manager email, initials badge, copyable Cloud UID, active skill count, and deterministic **Aegis Identity Digest**.
+   - Edit your **Trader Display Name** (up to 80 chars), **Active Bot Desk Name** (up to 60 chars used by Boss AI and Cloudflare Workers), and **Default Risk Profile** (`Conservative`, `Balanced`, `Supersonic`), then tap **Save Account Settings** to persist atomically to Cloud Firestore.
+2. **Aegis Supervision Grid Card:** Monitor your 4 security grid nodes (`Identity Mesh`, `Prompt Firewall`, `Risk Supervisor`, `Treasury & Egress`), toggle **Strict Supervision Mode**, run an on-demand **Identity & Grid Sweep**, and inspect recent `ALLOW` / `FLAGGED` / `BLOCKED` events.
+3. **Coinbase Wallet Payouts Card:**
    - Choose a settlement rail (`Base • USDC`, `Arbitrum • USDC`, `Ethereum • USDC`, or `Solana • USDC`).
    - Enter or paste a validated Coinbase Wallet address (`0x...`, Solana Base58, `.cb.id`, or `.base.eth`) and payout amount.
    - Tap **Request Coinbase Wallet Payout** to record an immutable paper treasury settlement receipt in Cloud Firestore, or tap **Open Coinbase Wallet App** to jump directly to Coinbase Wallet.
-3. **NOFX 3-Strike Guard & Positions:** Track unrealized/realized PnL, close open positions at live mark price, reset your $100K paper balance, or sign out.
+4. **NOFX 3-Strike Guard & Positions:** Track unrealized/realized PnL, close open positions at live mark price, reset your $100K paper balance, or sign out.

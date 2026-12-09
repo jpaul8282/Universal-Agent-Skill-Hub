@@ -44,6 +44,7 @@ import com.example.data.model.MarketTicker
 import com.example.data.model.PaperTrade
 import com.example.data.model.PayoutNetwork
 import com.example.data.model.RepoBackendDetails
+import com.example.data.model.RiskProfile
 import com.example.data.model.TradeSide
 import com.example.data.model.TradeStatus
 import com.example.data.model.TradingAccount
@@ -51,6 +52,7 @@ import com.example.data.model.WalletPayout
 import com.example.data.security.AegisAuditEvent
 import com.example.ui.components.AegisSecurityGridCard
 import com.example.ui.components.CoinbasePayoutCard
+import com.example.ui.components.UserProfileSettingsCard
 import com.example.ui.components.WalletPayoutRowCard
 import com.example.ui.components.formatPct
 import com.example.ui.components.formatQty
@@ -71,6 +73,7 @@ import com.example.ui.viewmodel.StreamUiState
 @Composable
 fun PortfolioScreen(
     account: TradingAccount,
+    userEmail: String? = null,
     marketState: MarketFeedState,
     tradesState: StreamUiState<List<PaperTrade>>,
     payoutsState: StreamUiState<List<WalletPayout>>,
@@ -80,6 +83,7 @@ fun PortfolioScreen(
     isMutating: Boolean,
     onCloseTrade: (PaperTrade, Double) -> Unit,
     onSubmitCoinbasePayout: (String, PayoutNetwork, Double) -> Unit,
+    onUpdateAccountProfile: (String, String, RiskProfile) -> Unit = { _, _, _ -> },
     onToggleAegisStrictMode: (Boolean) -> Unit = {},
     onRunAegisAudit: () -> Unit = {},
     onShowMessage: (String) -> Unit,
@@ -246,6 +250,17 @@ fun PortfolioScreen(
                     }
                 }
             }
+        }
+
+        item(key = "user_profile_settings_card") {
+            UserProfileSettingsCard(
+                account = account,
+                userEmail = userEmail,
+                aegisStrictMode = aegisStrictMode,
+                isMutating = isMutating,
+                onUpdateAccountProfile = onUpdateAccountProfile,
+                onShowMessage = onShowMessage
+            )
         }
 
         item(key = "aegis_security_grid_card") {

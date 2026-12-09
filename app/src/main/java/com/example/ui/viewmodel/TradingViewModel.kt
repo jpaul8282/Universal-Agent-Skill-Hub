@@ -624,6 +624,47 @@ class TradingViewModel(
         }
     }
 
+    fun updateAccountProfile(
+        displayName: String,
+        activeBotName: String,
+        riskProfile: RiskProfile
+    ) {
+        val cleanName = displayName.trim().ifBlank { "Quant Trader" }.take(80)
+        val cleanBot = activeBotName.trim().ifBlank { "Mach-3 Alpha Stack" }.take(60)
+        val scan = AegisSecurityGrid.inspectDirective("$cleanName | $cleanBot", _aegisStrictMode.value)
+        if (scan.verdict == AegisVerdict.BLOCKED) {
+            recordAegisEvent(
+                layer = "Account Profile",
+                ruleId = scan.triggeredRules.firstOrNull() ?: "AEGIS-ID-FW",
+                verdict = AegisVerdict.BLOCKED,
+                detail = scan.summary
+            )
+            _userBannerMessage.value = scan.summary
+            return
+        }
+        viewModelScope.launch {
+            _isMutating.value = true
+            tradingRepo.updateAccountProfile(
+                userId = currentUserId,
+                displayName = cleanName,
+                activeBotName = cleanBot,
+                riskProfile = riskProfile
+            ).onSuccess {
+                val digest = AegisSecurityGrid.computeIdentityDigest(currentUserId, cleanBot)
+                recordAegisEvent(
+                    layer = "Account Profile",
+                    ruleId = "AEGIS-PROF-01",
+                    verdict = AegisVerdict.ALLOW,
+                    detail = "Updated profile '$cleanName' • Desk '$cleanBot' • ${riskProfile.label} ($digest)."
+                )
+                _userBannerMessage.value = "Saved account settings for $cleanName"
+            }.onFailure { e ->
+                _userBannerMessage.value = e.localizedMessage ?: "Failed to save account settings"
+            }
+            _isMutating.value = false
+        }
+    }
+
     fun toggleAegisStrictMode(enabled: Boolean) {
         _aegisStrictMode.value = enabled
         recordAegisEvent(

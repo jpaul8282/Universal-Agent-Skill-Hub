@@ -168,7 +168,8 @@ fun AppNavigation(auth: FirebaseAuth = Firebase.auth) {
         key(uid) {
             SupersonicBotShell(
                 currentUserId = uid,
-                displayName = user.displayName ?: user.email?.substringBefore("@")
+                displayName = user.displayName ?: user.email?.substringBefore("@"),
+                userEmail = user.email
             )
         }
     }
@@ -177,7 +178,8 @@ fun AppNavigation(auth: FirebaseAuth = Firebase.auth) {
 @Composable
 private fun SupersonicBotShell(
     currentUserId: String,
-    displayName: String?
+    displayName: String?,
+    userEmail: String?
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -584,6 +586,7 @@ private fun SupersonicBotShell(
 
                                     BotTab.PORTFOLIO -> PortfolioScreen(
                                         account = account,
+                                        userEmail = userEmail,
                                         marketState = marketState,
                                         tradesState = tradesState,
                                         payoutsState = payoutsState,
@@ -602,6 +605,7 @@ private fun SupersonicBotShell(
                                                 account = account
                                             )
                                         },
+                                        onUpdateAccountProfile = tradingViewModel::updateAccountProfile,
                                         onToggleAegisStrictMode = tradingViewModel::toggleAegisStrictMode,
                                         onRunAegisAudit = { tradingViewModel.runAegisSecurityAudit(account) },
                                         onShowMessage = tradingViewModel::showBannerMessage,
