@@ -1,19 +1,55 @@
-*.iml
-.gradle
-.kotlin
-/local.properties
-/.idea/caches
-/.idea/libraries
-/.idea/modules.xml
-/.idea/workspace.xml
-/.idea/navEditor.xml
-/.idea/assetWizardSettings.xml
-.DS_Store
-/build
-/captures
-.externalNativeBuild
-.cxx
-local.properties
-.env
+# ==============================================================================
+# Supersonic Bot — Root .gitignore (Android + Firebase + Cloudflare Workers)
+# ==============================================================================
+
+# Gradle & Kotlin Build Caches / Outputs
+.gradle/
+.kotlin/
+**/build/
+/.build-outputs/
+/captures/
+.externalNativeBuild/
+.cxx/
+*.hprof
+
+# Android Packages & Play Store Signing Secrets (NEVER commit upload keys)
+*.apk
+*.ap_
+*.aab
+*.dex
+*.jks
+*.keystore
+*.p12
+*.pem
+my-upload-key.jks
 debug.keystore
+!debug.keystore.base64
+
+# Environment & Local Machine Overrides
+local.properties
+/local.properties
+.env
+.env.*
+!.env.example
+
+# IDE & OS Metadata
+*.iml
+.idea/
+!.idea/codeStyles/
+.DS_Store
+Thumbs.db
+
+# Firebase Emulator & Tooling Logs
 *-debug.log
+firebase-debug.log*
+firestore-debug.log*
+ui-debug.log*
+.firebase/
+
+# Node.js / Cloudflare Workers (HFT Edge Deployment Bundle)
+node_modules/
+cloudflare-worker/node_modules/
+cloudflare-worker/dist/
+cloudflare-worker/.wrangler/
+cloudflare-worker/.dev.vars
+cloudflare-worker/*.log

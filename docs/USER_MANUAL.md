@@ -1,54 +1,45 @@
 # Supersonic Bot — User Manual
 
-Welcome to **Supersonic Bot**, your mobile quantitative trading terminal, multi-repo `SKILL.md` mixer, EVT/GPD tail-risk analyzer, and Karpathy LLM Wiki workspace.
+Welcome to **Supersonic Bot**, your mobile quantitative trading terminal, multi-repo `SKILL.md` mixer, EVT/GPD tail-risk analyzer, Blockworks institutional intelligence feed, AWS CLI parallel multi-agent desk, Cloudflare HFT deploy packager, Karpathy LLM Wiki workspace, Coinbase Wallet paper treasury, and Aegis security supervisor.
 
 ---
 
 ## 1. Signing In (Google Credential Manager)
 1. Launch **Supersonic Bot** and tap **Sign in with Google**.
-2. Your paper trading account is automatically provisioned in Cloud Firestore with **$100,000.00** starting paper cash and a default 5-skill starter stack.
+2. Your paper trading account is automatically provisioned in Cloud Firestore with **$100,000.00** starting paper cash and a default starter stack.
 
 ---
 
-## 2. Terminal Tab — Live Markets, EVT/GPD Engine & Paper Orders
-1. **Equity & Workflow Sync Card:** Monitor your live paper equity, cash balance, and currently synced skills across the 4 pipeline stages (`Signal & ML`, `Risk & Quant`, `Boss AI`, `Edge & Audit`).
+## 2. Terminal Tab — Live Markets, EVT/GPD Engine & Blockworks Strip
+1. **Equity & Workflow Sync Card:** Monitor your live paper equity, cash balance, and synced skill readiness across the 4 pipeline stages (`Signal & ML`, `Risk & Quant`, `Boss AI`, `Edge & Audit`).
 2. **Risk Profile Chips:** Choose `Conservative` (8% max / 2% stop), `Balanced` (15% max / 4% stop), or `Supersonic` (30% max / 6% stop).
-3. **Live Watchlist & Sparkline:** Tap any asset pill (`BTC`, `ETH`, `SOL`, etc.) to inspect its 7-day price trajectory, 24h range, and volume.
-4. **Instant Paper Ticket:** Enter a USD notional amount (or tap `$500`, `$2500`, `$10000`, or `Risk %`) and tap **BUY** or **SHORT**.
-5. **EVT / GPD Fat-Tail Engine Card:**
-   - Automatically fits upper & lower Generalized Pareto parameters ($\xi$, $\beta$, threshold $u$, exceedance rate $p_u$) from the asset's live log-returns.
-   - Enter any **Target Price ($)** and **Market Implied Odds (%)** (or tap `-4%`, `+3.5%`, `+8%` quick presets).
-   - Review `LOG RETURN r`, `GPD P(M > x)`, `NET EDGE` (after 2% fee margin), and Kelly allocation.
-   - Tap **Dispatch EVT Edge Setup to Boss AI** to send the exact EVT numbers into the Boss AI prompt box.
+3. **Live Watchlist & Instant Paper Ticket:** Tap any asset pill (`BTC`, `ETH`, `SOL`, etc.), set a notional USD amount (`$500`, `$2500`, `$10000`, or `Risk %`), and tap **BUY** or **SHORT**.
+4. **EVT / GPD Fat-Tail Engine Card:** Fits Generalized Pareto parameters ($\xi$, $\beta$, threshold $u$, exceedance rate $p_u$) from live log returns ($r = \ln(S_t / S_0)$) to detect mispriced Polymarket contracts and dispatch setups directly to Boss AI.
+5. **Blockworks Assets Strip & Connectors:** Inspect live market cap, TVL, MCap/TVL ratios, and live backend telemetry across CoinGecko, Polymarket, Hyperliquid, Blockworks, Firestore, Gemini AI Logic, and the Aegis Security Grid.
 
 ---
 
-## 3. Skill Mix Tab — 4 Workspace Modes
-1. **Skills (20) & Repos (17):**
-   - Search by capability, filter by pipeline stage (`1..4`) or provider (`Anthropic`, `Google`, `Claude-Mem`, `Ping.gg`, `Polymarket`, `NOFX`, `HyperGrok`, `Kronos`, etc.).
-   - Tap any skill card to inspect its `SKILL.md` / `AGENTS.md` manifest in the bottom sheet.
-   - Stage changes (up to **12 simultaneous active skills**) and tap **Sync Workflow** in the bottom bar to push to Cloud Firestore, Terminal, and Boss AI.
-   - Or use **One-Tap Presets** (`Hypersonic EVT + 3-Strike`, `Claude-Mem + Google + T3`, `Mach-3 Edge Quant`).
-2. **HF + Brain:**
-   - Filter Hugging Face models by `LLMs (3-Variant)`, `Image Gen`, `Video Gen`, or `Voice / Music / STT`.
-   - Tap any model variant card (Original, GGUF, or Abliterated GGUF) to copy its exact `hf download` command to your clipboard.
-   - Scroll below to explore the **9 Second Brain Concepts (3 Layers)** and **Quant Desk Safety Playbooks**.
-3. **LLM Wiki (Karpathy Workflow):**
-   - Tap **CLAUDE.md (<40L)** to inspect the active governance rules.
-   - **Query Wiki:** Type a question and tap **Query Wiki** — searches compiled pages first and refuses to invent facts on misses. Promote useful answers into a new `[[slug]]` page.
-   - **Lint (Read-Only):** Checks for orphan pages, broken `[[wikilink]]` targets, or missing `raw/` citations without modifying any files.
-   - **Ingest Source into `raw/`:** Enter a filename and paste a market brief or thesis; Gemini AI Logic summarizes 3 takeaways, updates `wiki/index.md`, and appends to `wiki/log.md`.
+## 3. Skill Mix Tab — 5 Workspace Modes
+1. **Skills (23) & Repos (21):**
+   - Search and mix open-source `SKILL.md` / `AGENTS.md` skills from Anthropic, OpenAI, NVIDIA, Hugging Face, Cloudflare, Vercel, AWS, Microsoft, Google, Claude-Mem, T3Code, Blockworks, and Aegis.
+   - Stage up to **12 active skills** and tap **Sync Workflow** to push updates to Cloud Firestore, Terminal, and Boss AI.
+2. **Blockworks:** Browse live institutional assets (TVL, MCap/TVL, multi-chain footprint) and research briefs from Blockworks.
+3. **HF + Brain:** Copy one-line `hf download` commands for 3-variant LLMs (Original / GGUF / Abliterated GGUF), multimodal models, and explore the 9 Second Brain concepts.
+4. **LLM Wiki (Karpathy Workflow):** Inspect `<40`-line `CLAUDE.md`, run citation-honest **Query Wiki**, run read-only **Lint**, or **Ingest** notes into `raw/`.
 
 ---
 
-## 4. Boss AI Orchestrator Tab
-1. Verify your synced skills and target asset.
-2. Pick a quick strategy chip (`Momentum Breakout`, `Mean Reversion`, `Volatility Hedge`) or use the EVT directive dispatched from the Terminal.
-3. Tap **Run Boss Agent** to stream a structured JSON signal (`BUY`/`SELL`/`HOLD`, Entry, Target, Stop-Loss, Sizing, Rationale, and compiled `AGENTS.md`).
-4. Tap **Execute Paper Order** or **Save** to archive the playbook in Cloud Firestore (`ACTIVE` / `PAUSED` / `ARCHIVED`).
+## 4. Boss AI Orchestrator & Cloudflare Workers Edge Tab
+1. Verify your synced skills and inspect the **Aegis Firewall Banner** (`STRICT` or `ADVISORY`).
+2. Tap **Run Boss Agent** to execute the **AWS CLI Supervisor Swarm**: Claude, Codex, and Open Quant/Edge workers evaluate the market in parallel, then synthesize a consensus trade signal with automatic **CRITICAL Risk Veto** protection.
+3. Inspect the **Cloudflare Workers HFT Edge Deploy Card** to review generated `wrangler.toml`, edge dispatch JSON, and one-line `./deploy.sh` deployment scripts.
 
 ---
 
-## 5. Portfolio Tab — Ledger & NOFX 3-Strike Guard
-- Track **Unrealized PnL**, **Realized PnL**, and **NOFX 3-Strike Guard** (`ARMED (0/3)` -> `HALT (3/3)` if 3 consecutive closed losses occur).
-- Tap **Close Position** to lock in PnL, or **Reset $100K** / **Sign Out** anytime.
+## 5. Portfolio Tab — Aegis Grid, Coinbase Wallet Payouts & Ledger
+1. **Aegis Supervision Grid Card:** Monitor your 4 security grid nodes (`Identity Mesh`, `Prompt Firewall`, `Risk Supervisor`, `Treasury & Egress`), toggle **Strict Supervision Mode**, run an on-demand **Identity & Grid Sweep**, and inspect recent `ALLOW` / `FLAGGED` / `BLOCKED` events.
+2. **Coinbase Wallet Payouts Card:**
+   - Choose a settlement rail (`Base • USDC`, `Arbitrum • USDC`, `Ethereum • USDC`, or `Solana • USDC`).
+   - Enter or paste a validated Coinbase Wallet address (`0x...`, Solana Base58, `.cb.id`, or `.base.eth`) and payout amount.
+   - Tap **Request Coinbase Wallet Payout** to record an immutable paper treasury settlement receipt in Cloud Firestore, or tap **Open Coinbase Wallet App** to jump directly to Coinbase Wallet.
+3. **NOFX 3-Strike Guard & Positions:** Track unrealized/realized PnL, close open positions at live mark price, reset your $100K paper balance, or sign out.
