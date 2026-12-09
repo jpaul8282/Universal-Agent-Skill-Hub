@@ -68,6 +68,11 @@ object KarpathyWikiEngine {
             filename = "raw/quant-desk-playbooks.md",
             title = "10-Repo Quant Stack & Safety Architecture",
             content = "Combines TradingAgents bull/bear debate, NOFX 3-strike loss kill switch, HyperGrok 7-agent human approval gate, Polymarket Agents edge scanning, NautilusTrader, Freqtrade, Hummingbot MCP, and Kronos K-line forecasting."
+        ),
+        WikiRawSource(
+            filename = "raw/blockworks-assets-ecosystem.md",
+            title = "Blockworks Unified Assets, BWR Plots & MCP Research Spec",
+            content = "Blockworks-Projects ships claude-plugin MCP, bwr-plots branded institutional charting, and api-docs for /v1/assets covering 40,000+ assets, DeFi protocol TVL, MCap/TVL valuation, token unlocks, RWA traction, and live research feeds (blockworks.com/feed/)."
         )
     )
 
@@ -164,6 +169,22 @@ object KarpathyWikiEngine {
             """.trimIndent(),
             citedRawFiles = listOf("raw/agent-skill-ecosystems.md"),
             linkedSlugs = listOf("agent-skill-registry", "evt-gpd-tail-risk")
+        ),
+        WikiPage(
+            slug = "blockworks-assets-intelligence",
+            title = "Blockworks Assets, BWR Plots & Research MCP",
+            oneLineSummary = "Tracks crypto assets, TVL, MCap/TVL ratios, Blockworks-Projects MCP plugins, and live BWR research feeds.",
+            bodyMarkdown = """
+                # Blockworks Assets, BWR Plots & Research MCP
+                Grounds `[[agent-skill-registry]]` and `[[quant-trading-stack]]` with institutional fundamentals:
+                - `github.com/Blockworks-Projects/claude-plugin`: MCP access to asset metrics, sector revenues & unlocks.
+                - `github.com/Blockworks-Projects/bwr-plots`: Institutional chart & financial table layouts.
+                - `api.blockworks.com/v1/assets` + public on-chain TVL & `blockworks.com/feed/` live research stream.
+                
+                **Source:** `raw/blockworks-assets-ecosystem.md`
+            """.trimIndent(),
+            citedRawFiles = listOf("raw/blockworks-assets-ecosystem.md"),
+            linkedSlugs = listOf("agent-skill-registry", "quant-trading-stack")
         )
     )
 
@@ -171,7 +192,8 @@ object KarpathyWikiEngine {
         WikiLogEntry("2026-12-07 09:00", "INGEST", "raw/hypersonic-evt-gpd-spec.md", "Created evt-gpd-tail-risk.md"),
         WikiLogEntry("2026-12-07 09:15", "INGEST", "raw/agent-skill-ecosystems.md", "Linked google/skills, claude-mem, t3code"),
         WikiLogEntry("2026-12-07 09:30", "INGEST", "raw/second-brain-layers.md", "Indexed 9-repo 3-layer stack"),
-        WikiLogEntry("2026-12-07 09:45", "INGEST", "raw/quant-desk-playbooks.md", "Added NOFX 3-strike & HyperGrok gates")
+        WikiLogEntry("2026-12-07 09:45", "INGEST", "raw/quant-desk-playbooks.md", "Added NOFX 3-strike & HyperGrok gates"),
+        WikiLogEntry("2026-12-07 11:15", "INGEST", "raw/blockworks-assets-ecosystem.md", "Indexed Blockworks Assets, bwr-plots & MCP")
     )
 
     fun queryWiki(query: String, pages: List<WikiPage>): WikiQueryResult {

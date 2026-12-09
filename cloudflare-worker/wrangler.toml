@@ -1,0 +1,32 @@
+name = "supersonic-trading-bot-worker"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+compatibility_flags = ["nodejs_compat"]
+
+# Cloudflare Smart Placement routes compute close to exchange & RPC backends
+[placement]
+mode = "smart"
+
+[observability]
+enabled = true
+
+[vars]
+BOT_ENV = "production"
+MAX_SPREAD_BPS = "15"
+MAX_TELEMETRY_AGE_MS = "60000"
+MIN_CONSENSUS_PCT = "65"
+THREE_STRIKE_LIMIT = "3"
+
+# Durable Object enforces atomic idempotency keys & 3-strike kill-switch state
+[[durable_objects.bindings]]
+name = "ORDER_GUARD"
+class_name = "EdgeOrderGuardDO"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["EdgeOrderGuardDO"]
+
+# Optional KV namespace for syncing compiled AGENTS.md & SKILL.md manifests
+# [[kv_namespaces]]
+# binding = "SKILL_MANIFEST_KV"
+# id = "YOUR_KV_NAMESPACE_ID"

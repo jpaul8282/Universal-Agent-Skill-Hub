@@ -5,11 +5,16 @@ import com.example.R
 import com.example.data.model.BotSignalSynthesis
 import com.example.data.model.BotStrategy
 import com.example.data.model.PaperTrade
+import com.example.data.model.PayoutNetwork
+import com.example.data.model.PayoutStatus
 import com.example.data.model.RiskProfile
 import com.example.data.model.StrategyStatus
 import com.example.data.model.TradeSide
 import com.example.data.model.TradeStatus
 import com.example.data.model.TradingAccount
+import com.example.data.model.WalletPayout
+import com.example.data.payout.CoinbasePayoutValidator
+import com.example.data.payout.PayoutValidationResult
 import com.example.data.skills.AgentSkillCatalog
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
@@ -596,6 +601,107 @@ class TradingRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.CREATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    fun observePayouts(userId: String): Flow<List<WalletPayout>> = flow {
+        val uid = requireUserId(userId)
+        val path = "users/$uid/payouts"
+        emitAll(
+            db.collection("users").document(uid).collection("payouts")
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .limit(25)
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        WalletPayout::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    )
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val exceptionToLog = firestoreError ?: (error as? Exception)
+                    if (exceptionToLog != null && auth.currentUser?.uid == uid) {
+                        handleFirestoreError(exceptionToLog, OperationType.LIST, path)
+                    }
+                    throw error
+                }
+        )
+    }
+
+    suspend fun submitCoinbasePayout(
+        userId: String,
+        currentCashBalance: Double,
+        walletAddress: String,
+        network: PayoutNetwork,
+        amountUsd: Double
+    ): Result<WalletPayout> {
+        var docPath = "users/$userId/payouts"
+        return try {
+            val uid = requireUserId(userId)
+            val validation = CoinbasePayoutValidator.validatePayoutRequest(
+                amountUsd = amountUsd,
+                availableCashUsd = currentCashBalance,
+                address = walletAddress,
+                network = network
+            )
+            val valid = when (validation) {
+                is PayoutValidationResult.Valid -> validation
+                is PayoutValidationResult.Invalid -> throw IllegalArgumentException(validation.reason)
+            }
+
+            val newBalance = (currentCashBalance - valid.amountUsd).coerceAtLeast(0.0)
+            val txRef = CoinbasePayoutValidator.generateTxReference(network)
+            val payoutRef = db.collection("users").document(uid).collection("payouts").document()
+            docPath = payoutRef.path
+            val userRef = db.collection("users").document(uid)
+
+            val payload = mapOf(
+                "userId" to uid,
+                "walletAddress" to valid.normalizedAddress,
+                "network" to network.name,
+                "tokenSymbol" to network.tokenSymbol,
+                "amountUsd" to valid.amountUsd,
+                "feeUsd" to valid.feeUsd,
+                "netPayoutUsd" to valid.netPayoutUsd,
+                "txReference" to txRef,
+                "status" to PayoutStatus.SETTLED.name,
+                "createdAt" to FieldValue.serverTimestamp()
+            )
+
+            val batch = db.batch()
+            batch.set(payoutRef, payload)
+            batch.update(
+                userRef,
+                mapOf(
+                    "cashBalanceUsd" to newBalance,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+            batch.commit().await()
+
+            Result.success(
+                WalletPayout(
+                    id = payoutRef.id,
+                    userId = uid,
+                    walletAddress = valid.normalizedAddress,
+                    network = network.name,
+                    tokenSymbol = network.tokenSymbol,
+                    amountUsd = valid.amountUsd,
+                    feeUsd = valid.feeUsd,
+                    netPayoutUsd = valid.netPayoutUsd,
+                    txReference = txRef,
+                    status = PayoutStatus.SETTLED.name
+                )
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, docPath)
             Result.failure(e)
         }
     }

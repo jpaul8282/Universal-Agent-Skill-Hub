@@ -1,14 +1,11 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,17 +16,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.Button
@@ -39,21 +34,19 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -67,6 +60,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.model.AgentSkill
 import com.example.data.model.AgentSkillRepo
+import com.example.data.model.BlockworksAssetSummary
+import com.example.data.model.BlockworksResearchBrief
+import com.example.data.model.IntegratedWorkflow
+import com.example.data.model.RepoBackendDetails
 import com.example.data.model.WorkflowStage
 import com.example.data.model.WorkflowSyncStatus
 import com.example.data.skills.AgentSkillCatalog
@@ -77,11 +74,13 @@ import com.example.data.wiki.WikiLogEntry
 import com.example.data.wiki.WikiPage
 import com.example.data.wiki.WikiQueryResult
 import com.example.data.wiki.WikiRawSource
+import com.example.ui.components.AgentSkillsLazyGrid
+import com.example.ui.components.BlockworksAssetsLazyGrid
+import com.example.ui.components.SkillDetailBottomSheet
 import com.example.ui.theme.DeepAmberContainer
 import com.example.ui.theme.DeepCyanContainer
 import com.example.ui.theme.DeepMintContainer
 import com.example.ui.theme.ElectricCyan
-import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.ObsidianVoid
 import com.example.ui.theme.SlateBorder
 import com.example.ui.theme.SlateCardElevated
@@ -89,14 +88,14 @@ import com.example.ui.theme.SlateSurface
 import com.example.ui.theme.SolarAmber
 import com.example.ui.theme.SupersonicMint
 
-private enum class SkillBrowseMode(val label: String) {
+enum class SkillBrowseMode(val label: String) {
     SKILLS("Skills"),
+    BLOCKWORKS("Blockworks"),
     REPOS("Repos"),
     HF_BRAIN("HF + Brain"),
     WIKI("LLM Wiki")
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SkillMixerScreen(
     syncedSkillIds: List<String>,
@@ -107,6 +106,17 @@ fun SkillMixerScreen(
     onApplyPreset: (String, List<String>) -> Unit,
     onSyncWorkflow: () -> Unit,
     onDiscardChanges: () -> Unit,
+    repoDetailsMap: Map<String, RepoBackendDetails> = emptyMap(),
+    isFetchingRepoDetails: Boolean = false,
+    onRefreshRepoDetails: () -> Unit = {},
+    onFetchSkillRepoManifest: (String) -> Unit = {},
+    blockworksAssets: List<BlockworksAssetSummary> = emptyList(),
+    blockworksBriefs: List<BlockworksResearchBrief> = emptyList(),
+    isFetchingBlockworks: Boolean = false,
+    onRefreshBlockworks: () -> Unit = {},
+    onSendDirectiveToBoss: (String) -> Unit = {},
+    initialBrowseMode: SkillBrowseMode = SkillBrowseMode.SKILLS,
+    onBrowseModeConsumed: () -> Unit = {},
     wikiRawSources: List<WikiRawSource> = KarpathyWikiEngine.seedRawSources,
     wikiPages: List<WikiPage> = KarpathyWikiEngine.seedWikiPages,
     wikiLogs: List<WikiLogEntry> = KarpathyWikiEngine.seedLogs,
@@ -120,7 +130,13 @@ fun SkillMixerScreen(
     onShowMessage: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    var browseMode by remember { mutableStateOf(SkillBrowseMode.SKILLS) }
+    var browseMode by remember { mutableStateOf(initialBrowseMode) }
+    LaunchedEffect(initialBrowseMode) {
+        if (initialBrowseMode != SkillBrowseMode.SKILLS) {
+            browseMode = initialBrowseMode
+            onBrowseModeConsumed()
+        }
+    }
     var selectedHfCategory by remember { mutableStateOf<HfModelCategory?>(null) }
     var searchQuery by remember { mutableStateOf("") }
     var selectedStage by remember { mutableStateOf<WorkflowStage?>(null) }
@@ -136,7 +152,6 @@ fun SkillMixerScreen(
     val stagedWorkflow = remember(activeBotName, effectiveSkillIds) {
         AgentSkillCatalog.buildIntegratedWorkflow(activeBotName, effectiveSkillIds)
     }
-
     val providers = remember { AgentSkillCatalog.allSkills.map { it.provider }.distinct() }
 
     val filteredSkills = remember(searchQuery, selectedStage, selectedProvider) {
@@ -167,385 +182,179 @@ fun SkillMixerScreen(
         }
     }
 
+    val bottomPaddingDp = if (workflowSyncStatus is WorkflowSyncStatus.PendingChanges) 96 else 20
+
     Box(modifier = modifier.fillMaxSize()) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = 12.dp,
-                bottom = if (workflowSyncStatus is WorkflowSyncStatus.PendingChanges) 96.dp else 20.dp
-            ),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            // 1. Live Workflow Pipeline Header & Sync Status
-            item {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = SlateSurface),
-                    border = BorderStroke(1.dp, SlateBorder),
-                    shape = MaterialTheme.shapes.large
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Hub,
-                                    contentDescription = null,
-                                    tint = ElectricCyan
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = "AI AGENT SKILL REGISTRY",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = ElectricCyan
-                                )
-                            }
-                            SyncStatusPill(syncStatus = workflowSyncStatus)
-                        }
-
-                        Spacer(modifier = Modifier.height(6.dp))
-
-                        Text(
-                            text = "${stagedWorkflow.syncedSkills.size}/12 Skills • ${stagedWorkflow.coveredStageCount}/4 Pipeline Stages • ~${stagedWorkflow.estimatedLatencyMs}ms",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-
-                        Spacer(modifier = Modifier.height(10.dp))
-
-                        // 4-Stage Pipeline Readiness Preview
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            stagedWorkflow.stages.forEach { stageSnap ->
-                                val covered = stageSnap.isCovered
-                                Surface(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable {
-                                            browseMode = SkillBrowseMode.SKILLS
-                                            selectedStage = if (selectedStage == stageSnap.stage) null else stageSnap.stage
-                                        },
-                                    color = if (covered) DeepMintContainer else SlateCardElevated,
-                                    border = BorderStroke(
-                                        1.dp,
-                                        if (covered) SupersonicMint.copy(alpha = 0.55f) else SlateBorder
-                                    )
-                                ) {
-                                    Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp)) {
-                                        Text(
-                                            text = "${stageSnap.stage.stepNumber}. ${stageSnap.stage.shortLabel}",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = if (covered) SupersonicMint else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1
-                                        )
-                                        Text(
-                                            text = "${stageSnap.activeSkills.size} active",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = if (covered) ElectricCyan else MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        Text(
-                            text = "ONE-TAP DASHBOARD PRESETS",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = SupersonicMint
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Row(
-                            modifier = Modifier.horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            PresetChip(
-                                label = "Hypersonic EVT + 3-Strike",
-                                onClick = {
-                                    onApplyPreset(
-                                        "Hypersonic EVT Quant",
-                                        listOf(
-                                            "polymarket_evt",
-                                            "kronos_quant",
-                                            "nofx_three_strike",
-                                            "hypergrok_approval",
-                                            "t3code_harness"
-                                        )
-                                    )
-                                }
-                            )
-                            PresetChip(
-                                label = "Claude-Mem + Google + T3",
-                                onClick = {
-                                    onApplyPreset(
-                                        "Memory Grounded Desk",
-                                        listOf(
-                                            "hf_finbert",
-                                            "trading_agents_debate",
-                                            "claude_mem",
-                                            "google_skills",
-                                            "t3code_harness"
-                                        )
-                                    )
-                                }
-                            )
-                            PresetChip(
-                                label = "Mach-3 Edge Quant",
-                                onClick = {
-                                    onApplyPreset(
-                                        "Mach-3 Alpha Stack",
-                                        listOf(
-                                            "hf_finbert",
-                                            "anthropic_finance",
-                                            "nvidia_cuda_quant",
-                                            "aws_boss_orch",
-                                            "cloudflare_edge"
-                                        )
-                                    )
-                                }
-                            )
-                            PresetChip(
-                                label = "12-Skill Max Stack",
-                                onClick = {
-                                    onApplyPreset(
-                                        "12-Skill Max Stack",
-                                        AgentSkillCatalog.allSkills.take(12).map { it.id }
-                                    )
-                                }
-                            )
-                        }
-                    }
-                }
-            }
-
-            // 2. Browse Mode Switcher & Search Bar
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        SkillBrowseMode.entries.forEach { mode ->
-                            val selected = browseMode == mode
-                            Surface(
-                                modifier = Modifier
-                                    .clip(MaterialTheme.shapes.medium)
-                                    .clickable { browseMode = mode }
-                                    .testTag("browse_mode_${mode.name.lowercase()}"),
-                                color = if (selected) DeepCyanContainer else SlateSurface,
-                                border = BorderStroke(1.dp, if (selected) ElectricCyan else SlateBorder)
-                            ) {
-                                Box(
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = when (mode) {
-                                            SkillBrowseMode.SKILLS -> "${mode.label} (${AgentSkillCatalog.allSkills.size})"
-                                            SkillBrowseMode.REPOS -> "${mode.label} (${AgentSkillCatalog.allRepos.size})"
-                                            SkillBrowseMode.HF_BRAIN -> mode.label
-                                            SkillBrowseMode.WIKI -> "${mode.label} (${wikiPages.size})"
-                                        },
-                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                        color = if (selected) ElectricCyan else MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    if (browseMode == SkillBrowseMode.SKILLS || browseMode == SkillBrowseMode.REPOS) {
-                        OutlinedTextField(
-                            value = searchQuery,
-                            onValueChange = { searchQuery = it },
-                            placeholder = { Text("Search skills, providers, SKILL.md capabilities...") },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Rounded.Search,
-                                    contentDescription = null,
-                                    tint = ElectricCyan
-                                )
+        if (browseMode == SkillBrowseMode.SKILLS) {
+            AgentSkillsLazyGrid(
+                skills = filteredSkills,
+                effectiveSkillIds = effectiveSkillIds,
+                syncedSkillIds = syncedSkillIds,
+                repoDetailsMap = repoDetailsMap,
+                isFetchingRepoDetails = isFetchingRepoDetails,
+                totalRepoCount = AgentSkillCatalog.allRepos.size,
+                bottomPaddingDp = bottomPaddingDp,
+                onToggleSkill = onToggleSkill,
+                onInspectSkill = { inspectedSkill = it },
+                onRefreshRepoDetails = onRefreshRepoDetails,
+                onResetFilters = {
+                    searchQuery = ""
+                    selectedStage = null
+                    selectedProvider = null
+                },
+                headerContent = {
+                    item(span = { GridItemSpan(maxLineSpan) }, key = "pipeline_header") {
+                        WorkflowPipelineHeaderCard(
+                            stagedWorkflow = stagedWorkflow,
+                            workflowSyncStatus = workflowSyncStatus,
+                            onSelectStage = { stage ->
+                                selectedStage = if (selectedStage == stage) null else stage
                             },
-                            trailingIcon = {
-                                if (searchQuery.isNotEmpty()) {
-                                    IconButton(onClick = { searchQuery = "" }) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Close,
-                                            contentDescription = "Clear search"
-                                        )
-                                    }
-                                }
+                            onApplyPreset = onApplyPreset
+                        )
+                    }
+                    item(span = { GridItemSpan(maxLineSpan) }, key = "browse_and_filters") {
+                        BrowseModeAndFiltersSection(
+                            browseMode = browseMode,
+                            onSelectBrowseMode = { browseMode = it },
+                            blockworksCount = blockworksAssets.size,
+                            wikiPageCount = wikiPages.size,
+                            searchQuery = searchQuery,
+                            onSearchQueryChange = { searchQuery = it },
+                            selectedStage = selectedStage,
+                            onSelectStage = { selectedStage = it },
+                            selectedProvider = selectedProvider,
+                            onSelectProvider = { selectedProvider = it },
+                            providers = providers
+                        )
+                    }
+                }
+            )
+        } else if (browseMode == SkillBrowseMode.BLOCKWORKS) {
+            BlockworksAssetsLazyGrid(
+                assets = blockworksAssets,
+                researchBriefs = blockworksBriefs,
+                isFetching = isFetchingBlockworks,
+                searchQuery = searchQuery,
+                bottomPaddingDp = bottomPaddingDp,
+                onRefreshBlockworks = onRefreshBlockworks,
+                onSendToBossAi = onSendDirectiveToBoss,
+                onIngestBriefToWiki = onIngestWikiNote,
+                headerContent = {
+                    item(span = { GridItemSpan(maxLineSpan) }, key = "pipeline_header") {
+                        WorkflowPipelineHeaderCard(
+                            stagedWorkflow = stagedWorkflow,
+                            workflowSyncStatus = workflowSyncStatus,
+                            onSelectStage = { stage ->
+                                browseMode = SkillBrowseMode.SKILLS
+                                selectedStage = if (selectedStage == stage) null else stage
                             },
-                            singleLine = true,
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = ElectricCyan,
-                                unfocusedBorderColor = SlateBorder
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("skill_search_input")
+                            onApplyPreset = onApplyPreset
                         )
-
-                        if (browseMode == SkillBrowseMode.SKILLS) {
-                            Row(
-                                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                FilterChip(
-                                    selected = selectedStage == null,
-                                    onClick = { selectedStage = null },
-                                    label = { Text("All Stages", style = MaterialTheme.typography.labelSmall) },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = DeepCyanContainer,
-                                        selectedLabelColor = ElectricCyan
-                                    )
-                                )
-                                WorkflowStage.entries.forEach { stage ->
-                                    FilterChip(
-                                        selected = selectedStage == stage,
-                                        onClick = {
-                                            selectedStage = if (selectedStage == stage) null else stage
-                                        },
-                                        label = {
-                                            Text("${stage.stepNumber}. ${stage.shortLabel}", style = MaterialTheme.typography.labelSmall)
-                                        },
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = DeepCyanContainer,
-                                            selectedLabelColor = ElectricCyan
-                                        ),
-                                        modifier = Modifier.testTag("stage_filter_${stage.name.lowercase()}")
-                                    )
-                                }
-                            }
-                        }
-
-                        Row(
-                            modifier = Modifier.horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            FilterChip(
-                                selected = selectedProvider == null,
-                                onClick = { selectedProvider = null },
-                                label = { Text("All Providers", style = MaterialTheme.typography.labelSmall) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = DeepMintContainer,
-                                    selectedLabelColor = SupersonicMint
-                                )
-                            )
-                            providers.forEach { provider ->
-                                FilterChip(
-                                    selected = selectedProvider == provider,
-                                    onClick = {
-                                        selectedProvider = if (selectedProvider == provider) null else provider
-                                    },
-                                    label = { Text(provider, style = MaterialTheme.typography.labelSmall) },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = DeepMintContainer,
-                                        selectedLabelColor = SupersonicMint
-                                    )
-                                )
-                            }
-                        }
                     }
-                }
-            }
-
-            // 3. Content per Browse Mode
-            when (browseMode) {
-                SkillBrowseMode.SKILLS -> {
-                    if (filteredSkills.isEmpty()) {
-                        item {
-                            Card(
-                                colors = CardDefaults.cardColors(containerColor = SlateSurface),
-                                border = BorderStroke(1.dp, SlateBorder),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(20.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    Text(
-                                        text = "No matching AI agent skills",
-                                        style = MaterialTheme.typography.titleMedium
-                                    )
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    TextButton(
-                                        onClick = {
-                                            searchQuery = ""
-                                            selectedStage = null
-                                            selectedProvider = null
-                                        }
-                                    ) {
-                                        Text("Reset Filters", color = ElectricCyan)
-                                    }
-                                }
-                            }
-                        }
-                    } else {
-                        items(filteredSkills, key = { it.id }) { skill ->
-                            val isSelected = skill.id in effectiveSkillIds
-                            val isSynced = skill.id in syncedSkillIds
-                            AgentSkillCard(
-                                skill = skill,
-                                isSelected = isSelected,
-                                isSynced = isSynced,
-                                onToggle = { onToggleSkill(skill.id) },
-                                onInspect = { inspectedSkill = skill }
-                            )
-                        }
-                    }
-                }
-
-                SkillBrowseMode.REPOS -> {
-                    items(filteredRepos, key = { it.id }) { repo ->
-                        val repoSkills = AgentSkillCatalog.skillsForRepo(repo.id)
-                        val selectedCount = repoSkills.count { it.id in effectiveSkillIds }
-                        RepoBundleCard(
-                            repo = repo,
-                            skills = repoSkills,
-                            selectedCount = selectedCount,
-                            effectiveSkillIds = effectiveSkillIds,
-                            onToggleRepoBundle = { onToggleRepoBundle(repo.id) },
-                            onToggleSkill = onToggleSkill,
-                            onInspectSkill = { inspectedSkill = it }
+                    item(span = { GridItemSpan(maxLineSpan) }, key = "browse_and_filters") {
+                        BrowseModeAndFiltersSection(
+                            browseMode = browseMode,
+                            onSelectBrowseMode = { browseMode = it },
+                            blockworksCount = blockworksAssets.size,
+                            wikiPageCount = wikiPages.size,
+                            searchQuery = searchQuery,
+                            onSearchQueryChange = { searchQuery = it },
+                            selectedStage = selectedStage,
+                            onSelectStage = { selectedStage = it },
+                            selectedProvider = selectedProvider,
+                            onSelectProvider = { selectedProvider = it },
+                            providers = providers
                         )
                     }
                 }
-
-                SkillBrowseMode.HF_BRAIN -> {
-                    hfModelAndBrainItems(
-                        selectedHfCategory = selectedHfCategory,
-                        onSelectHfCategory = { selectedHfCategory = it },
-                        onShowMessage = onShowMessage
+            )
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = 12.dp,
+                    bottom = bottomPaddingDp.dp
+                ),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                item {
+                    WorkflowPipelineHeaderCard(
+                        stagedWorkflow = stagedWorkflow,
+                        workflowSyncStatus = workflowSyncStatus,
+                        onSelectStage = { stage ->
+                            browseMode = SkillBrowseMode.SKILLS
+                            selectedStage = if (selectedStage == stage) null else stage
+                        },
+                        onApplyPreset = onApplyPreset
                     )
                 }
 
-                SkillBrowseMode.WIKI -> {
-                    karpathyWikiItems(
-                        rawSources = wikiRawSources,
-                        wikiPages = wikiPages,
-                        wikiLogs = wikiLogs,
-                        queryResult = wikiQueryResult,
-                        lintIssues = wikiLintIssues,
-                        isIngesting = isWikiIngesting,
-                        onIngestNote = onIngestWikiNote,
-                        onRunQuery = onRunWikiQuery,
-                        onPromoteQuery = onPromoteWikiQuery,
-                        onRunLint = onRunWikiLint
+                item {
+                    BrowseModeAndFiltersSection(
+                        browseMode = browseMode,
+                        onSelectBrowseMode = { browseMode = it },
+                        blockworksCount = blockworksAssets.size,
+                        wikiPageCount = wikiPages.size,
+                        searchQuery = searchQuery,
+                        onSearchQueryChange = { searchQuery = it },
+                        selectedStage = selectedStage,
+                        onSelectStage = { selectedStage = it },
+                        selectedProvider = selectedProvider,
+                        onSelectProvider = { selectedProvider = it },
+                        providers = providers
                     )
+                }
+
+                when (browseMode) {
+                    SkillBrowseMode.REPOS -> {
+                        items(filteredRepos, key = { it.id }) { repo ->
+                            val repoSkills = AgentSkillCatalog.skillsForRepo(repo.id)
+                            val selectedCount = repoSkills.count { it.id in effectiveSkillIds }
+                            RepoBundleCard(
+                                repo = repo,
+                                skills = repoSkills,
+                                selectedCount = selectedCount,
+                                effectiveSkillIds = effectiveSkillIds,
+                                onToggleRepoBundle = { onToggleRepoBundle(repo.id) },
+                                onToggleSkill = onToggleSkill,
+                                onInspectSkill = { inspectedSkill = it }
+                            )
+                        }
+                    }
+
+                    SkillBrowseMode.HF_BRAIN -> {
+                        hfModelAndBrainItems(
+                            selectedHfCategory = selectedHfCategory,
+                            onSelectHfCategory = { selectedHfCategory = it },
+                            onShowMessage = onShowMessage
+                        )
+                    }
+
+                    SkillBrowseMode.WIKI -> {
+                        karpathyWikiItems(
+                            rawSources = wikiRawSources,
+                            wikiPages = wikiPages,
+                            wikiLogs = wikiLogs,
+                            queryResult = wikiQueryResult,
+                            lintIssues = wikiLintIssues,
+                            isIngesting = isWikiIngesting,
+                            onIngestNote = onIngestWikiNote,
+                            onRunQuery = onRunWikiQuery,
+                            onPromoteQuery = onPromoteWikiQuery,
+                            onRunLint = onRunWikiLint
+                        )
+                    }
+
+                    SkillBrowseMode.SKILLS,
+                    SkillBrowseMode.BLOCKWORKS -> Unit
                 }
             }
         }
 
-        // 4. Sticky Sync-to-Dashboard Workflow Bar when staged changes exist
+        // Sticky Sync-to-Dashboard Workflow Bar when staged changes exist
         if (workflowSyncStatus is WorkflowSyncStatus.PendingChanges) {
             Surface(
                 modifier = Modifier
@@ -610,153 +419,300 @@ fun SkillMixerScreen(
         }
     }
 
-    // 5. Skill Detail Modal Bottom Sheet
     val detailSkill = inspectedSkill
     if (detailSkill != null) {
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        val isSelected = detailSkill.id in effectiveSkillIds
-        val accent = Color(detailSkill.accentHex)
-        ModalBottomSheet(
-            onDismissRequest = { inspectedSkill = null },
-            sheetState = sheetState,
-            containerColor = SlateSurface
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 8.dp)
+        LaunchedEffect(detailSkill.id) {
+            onFetchSkillRepoManifest(detailSkill.repoPath)
+        }
+        SkillDetailBottomSheet(
+            detailSkill = detailSkill,
+            repoDetails = repoDetailsMap[detailSkill.repoPath],
+            isSelected = detailSkill.id in effectiveSkillIds,
+            onDismiss = { inspectedSkill = null },
+            onToggleSkill = {
+                onToggleSkill(detailSkill.id)
+                inspectedSkill = null
+            },
+            onRefreshRepo = { onFetchSkillRepoManifest(detailSkill.repoPath) }
+        )
+    }
+}
+
+@Composable
+private fun WorkflowPipelineHeaderCard(
+    stagedWorkflow: IntegratedWorkflow,
+    workflowSyncStatus: WorkflowSyncStatus,
+    onSelectStage: (WorkflowStage) -> Unit,
+    onApplyPreset: (String, List<String>) -> Unit
+) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = SlateSurface),
+        border = BorderStroke(1.dp, SlateBorder),
+        shape = MaterialTheme.shapes.large
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Surface(
-                        color = accent.copy(alpha = 0.16f),
-                        shape = RoundedCornerShape(6.dp)
-                    ) {
-                        Text(
-                            text = detailSkill.provider.uppercase(),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = accent,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                        )
-                    }
-                    Surface(
-                        color = DeepCyanContainer,
-                        shape = RoundedCornerShape(6.dp)
-                    ) {
-                        Text(
-                            text = detailSkill.format.badge,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = ElectricCyan,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                        )
-                    }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Rounded.Hub,
+                        contentDescription = null,
+                        tint = ElectricCyan
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = detailSkill.version,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        text = "AI AGENT SKILL REGISTRY",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = ElectricCyan
                     )
                 }
+                SyncStatusPill(syncStatus = workflowSyncStatus)
+            }
 
-                Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
-                Text(
-                    text = detailSkill.name,
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = "${detailSkill.slug} • ${detailSkill.repoPath}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = ElectricCyan
-                )
+            Text(
+                text = "${stagedWorkflow.syncedSkills.size}/12 Skills • ${stagedWorkflow.coveredStageCount}/4 Pipeline Stages • ~${stagedWorkflow.estimatedLatencyMs}ms",
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onSurface
+            )
 
-                Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
-                Text(
-                    text = detailSkill.summary,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                Text(
-                    text = "WORKFLOW STAGE: ${detailSkill.workflowStage.fullTitle.uppercase()}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = SupersonicMint
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    detailSkill.capabilities.forEach { cap ->
-                        Surface(
-                            color = SlateCardElevated,
-                            shape = RoundedCornerShape(8.dp),
-                            border = BorderStroke(1.dp, SlateBorder)
-                        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                stagedWorkflow.stages.forEach { stageSnap ->
+                    val covered = stageSnap.isCovered
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { onSelectStage(stageSnap.stage) },
+                        color = if (covered) DeepMintContainer else SlateCardElevated,
+                        border = BorderStroke(
+                            1.dp,
+                            if (covered) SupersonicMint.copy(alpha = 0.55f) else SlateBorder
+                        )
+                    ) {
+                        Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp)) {
                             Text(
-                                text = cap,
+                                text = "${stageSnap.stage.stepNumber}. ${stageSnap.stage.shortLabel}",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                color = if (covered) SupersonicMint else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = "${stageSnap.activeSkills.size} active",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (covered) ElectricCyan else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
                 }
+            }
 
-                Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
-                Text(
-                    text = "MANIFEST PREVIEW (${detailSkill.format.badge})",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = ElectricCyan
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(ObsidianVoid)
-                        .padding(14.dp)
-                ) {
-                    Text(
-                        text = detailSkill.skillMarkdown,
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            fontFamily = JetBrainsMonoFontFamily
-                        ),
-                        color = SupersonicMint
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                Button(
+            Text(
+                text = "ONE-TAP DASHBOARD PRESETS",
+                style = MaterialTheme.typography.labelSmall,
+                color = SupersonicMint
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                PresetChip(
+                    label = "Hypersonic EVT + 3-Strike",
                     onClick = {
-                        onToggleSkill(detailSkill.id)
-                        inspectedSkill = null
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isSelected) SlateCardElevated else ElectricCyan,
-                        contentColor = if (isSelected) MaterialTheme.colorScheme.onSurface else ObsidianVoid
-                    ),
+                        onApplyPreset(
+                            "Hypersonic EVT Quant",
+                            listOf("polymarket_evt", "kronos_quant", "nofx_three_strike", "hypergrok_approval", "t3code_harness")
+                        )
+                    }
+                )
+                PresetChip(
+                    label = "Claude-Mem + Google + T3",
+                    onClick = {
+                        onApplyPreset(
+                            "Memory Grounded Desk",
+                            listOf("hf_finbert", "trading_agents_debate", "claude_mem", "google_skills", "t3code_harness")
+                        )
+                    }
+                )
+                PresetChip(
+                    label = "Mach-3 Edge Quant",
+                    onClick = {
+                        onApplyPreset(
+                            "Mach-3 Alpha Stack",
+                            listOf("hf_finbert", "anthropic_finance", "nvidia_cuda_quant", "aws_boss_orch", "cloudflare_edge")
+                        )
+                    }
+                )
+                PresetChip(
+                    label = "12-Skill Max Stack",
+                    onClick = {
+                        onApplyPreset(
+                            "12-Skill Max Stack",
+                            AgentSkillCatalog.allSkills.take(12).map { it.id }
+                        )
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BrowseModeAndFiltersSection(
+    browseMode: SkillBrowseMode,
+    onSelectBrowseMode: (SkillBrowseMode) -> Unit,
+    blockworksCount: Int,
+    wikiPageCount: Int,
+    searchQuery: String,
+    onSearchQueryChange: (String) -> Unit,
+    selectedStage: WorkflowStage?,
+    onSelectStage: (WorkflowStage?) -> Unit,
+    selectedProvider: String?,
+    onSelectProvider: (String?) -> Unit,
+    providers: List<String>
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            SkillBrowseMode.entries.forEach { mode ->
+                val selected = browseMode == mode
+                Surface(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp)
-                        .testTag("sheet_toggle_skill_button")
+                        .clip(MaterialTheme.shapes.medium)
+                        .clickable { onSelectBrowseMode(mode) }
+                        .testTag("browse_mode_${mode.name.lowercase()}"),
+                    color = if (selected) DeepCyanContainer else SlateSurface,
+                    border = BorderStroke(1.dp, if (selected) ElectricCyan else SlateBorder)
                 ) {
+                    Box(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = when (mode) {
+                                SkillBrowseMode.SKILLS -> "${mode.label} (${AgentSkillCatalog.allSkills.size})"
+                                SkillBrowseMode.BLOCKWORKS -> if (blockworksCount > 0) "${mode.label} ($blockworksCount)" else mode.label
+                                SkillBrowseMode.REPOS -> "${mode.label} (${AgentSkillCatalog.allRepos.size})"
+                                SkillBrowseMode.HF_BRAIN -> mode.label
+                                SkillBrowseMode.WIKI -> "${mode.label} ($wikiPageCount)"
+                            },
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = if (selected) ElectricCyan else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+
+        if (browseMode == SkillBrowseMode.SKILLS || browseMode == SkillBrowseMode.REPOS || browseMode == SkillBrowseMode.BLOCKWORKS) {
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = onSearchQueryChange,
+                placeholder = {
                     Text(
-                        text = if (isSelected) "Remove from Workflow" else "Select for Workflow Integration",
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                        if (browseMode == SkillBrowseMode.BLOCKWORKS) {
+                            "Search Blockworks assets, sectors, chains..."
+                        } else {
+                            "Search skills, providers, SKILL.md capabilities..."
+                        }
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = null,
+                        tint = ElectricCyan
+                    )
+                },
+                trailingIcon = {
+                    if (searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { onSearchQueryChange("") }) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Clear search"
+                            )
+                        }
+                    }
+                },
+                singleLine = true,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = ElectricCyan,
+                    unfocusedBorderColor = SlateBorder
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("skill_search_input")
+            )
+
+            if (browseMode == SkillBrowseMode.SKILLS) {
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChip(
+                        selected = selectedStage == null,
+                        onClick = { onSelectStage(null) },
+                        label = { Text("All Stages", style = MaterialTheme.typography.labelSmall) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = DeepCyanContainer,
+                            selectedLabelColor = ElectricCyan
+                        )
+                    )
+                    WorkflowStage.entries.forEach { stage ->
+                        FilterChip(
+                            selected = selectedStage == stage,
+                            onClick = { onSelectStage(if (selectedStage == stage) null else stage) },
+                            label = {
+                                Text("${stage.stepNumber}. ${stage.shortLabel}", style = MaterialTheme.typography.labelSmall)
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = DeepCyanContainer,
+                                selectedLabelColor = ElectricCyan
+                            ),
+                            modifier = Modifier.testTag("stage_filter_${stage.name.lowercase()}")
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilterChip(
+                    selected = selectedProvider == null,
+                    onClick = { onSelectProvider(null) },
+                    label = { Text("All Providers", style = MaterialTheme.typography.labelSmall) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = DeepMintContainer,
+                        selectedLabelColor = SupersonicMint
+                    )
+                )
+                providers.forEach { provider ->
+                    FilterChip(
+                        selected = selectedProvider == provider,
+                        onClick = { onSelectProvider(if (selectedProvider == provider) null else provider) },
+                        label = { Text(provider, style = MaterialTheme.typography.labelSmall) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = DeepMintContainer,
+                            selectedLabelColor = SupersonicMint
+                        )
                     )
                 }
-
-                Spacer(modifier = Modifier.height(24.dp))
             }
         }
     }
@@ -850,145 +806,6 @@ private fun PresetChip(
             color = ElectricCyan,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
         )
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun AgentSkillCard(
-    skill: AgentSkill,
-    isSelected: Boolean,
-    isSynced: Boolean,
-    onToggle: () -> Unit,
-    onInspect: () -> Unit
-) {
-    val accent = Color(skill.accentHex)
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onInspect)
-            .testTag("skill_card_${skill.id}"),
-        colors = CardDefaults.cardColors(
-            containerColor = if (isSelected) SlateCardElevated else SlateSurface
-        ),
-        border = BorderStroke(
-            1.dp,
-            if (isSelected) accent.copy(alpha = 0.65f) else SlateBorder
-        ),
-        shape = MaterialTheme.shapes.medium
-    ) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Surface(
-                            color = accent.copy(alpha = 0.16f),
-                            shape = RoundedCornerShape(6.dp)
-                        ) {
-                            Text(
-                                text = skill.provider.uppercase(),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = accent,
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
-                            )
-                        }
-                        Surface(
-                            color = ObsidianVoid,
-                            shape = RoundedCornerShape(6.dp)
-                        ) {
-                            Text(
-                                text = skill.workflowStage.shortLabel,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = ElectricCyan,
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
-                            )
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Rounded.Speed,
-                                contentDescription = null,
-                                tint = SupersonicMint,
-                                modifier = Modifier.size(12.dp)
-                            )
-                            Spacer(modifier = Modifier.width(2.dp))
-                            Text(
-                                text = "+${skill.latencyImpactMs}ms",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = SupersonicMint
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = skill.name,
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = "${skill.slug} • ${skill.format.badge}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-
-                Checkbox(
-                    checked = isSelected,
-                    onCheckedChange = { onToggle() },
-                    colors = CheckboxDefaults.colors(
-                        checkedColor = accent,
-                        checkmarkColor = ObsidianVoid
-                    ),
-                    modifier = Modifier.testTag("skill_toggle_${skill.id}")
-                )
-            }
-
-            Spacer(modifier = Modifier.height(6.dp))
-
-            Text(
-                text = skill.summary,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Code,
-                        contentDescription = null,
-                        tint = ElectricCyan,
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Text(
-                        text = "Inspect SKILL.md",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = ElectricCyan
-                    )
-                }
-                if (isSelected) {
-                    Text(
-                        text = if (isSynced) "SYNCED" else "STAGED",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (isSynced) SupersonicMint else SolarAmber
-                    )
-                }
-            }
-        }
     }
 }
 

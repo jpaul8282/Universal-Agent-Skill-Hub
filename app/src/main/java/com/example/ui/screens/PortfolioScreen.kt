@@ -35,14 +35,23 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.model.MarketTicker
 import com.example.data.model.PaperTrade
+import com.example.data.model.PayoutNetwork
+import com.example.data.model.RepoBackendDetails
 import com.example.data.model.TradeSide
 import com.example.data.model.TradeStatus
 import com.example.data.model.TradingAccount
+import com.example.data.model.WalletPayout
+import com.example.data.security.AegisAuditEvent
+import com.example.ui.components.AegisSecurityGridCard
+import com.example.ui.components.CoinbasePayoutCard
+import com.example.ui.components.WalletPayoutRowCard
 import com.example.ui.components.formatPct
 import com.example.ui.components.formatQty
 import com.example.ui.components.formatUsd
@@ -64,15 +73,25 @@ fun PortfolioScreen(
     account: TradingAccount,
     marketState: MarketFeedState,
     tradesState: StreamUiState<List<PaperTrade>>,
+    payoutsState: StreamUiState<List<WalletPayout>>,
+    aegisStrictMode: Boolean = true,
+    aegisAuditEvents: List<AegisAuditEvent> = emptyList(),
+    aegisRepoDetails: RepoBackendDetails? = null,
     isMutating: Boolean,
     onCloseTrade: (PaperTrade, Double) -> Unit,
+    onSubmitCoinbasePayout: (String, PayoutNetwork, Double) -> Unit,
+    onToggleAegisStrictMode: (Boolean) -> Unit = {},
+    onRunAegisAudit: () -> Unit = {},
+    onShowMessage: (String) -> Unit,
     onResetBalance: () -> Unit,
     onSignOut: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val clipboard = LocalClipboardManager.current
     val tickers = (marketState as? MarketFeedState.Ready)?.tickers.orEmpty()
     val priceMap = remember(tickers) { tickers.associateBy { it.symbol } }
     val allTrades = (tradesState as? StreamUiState.Success)?.data.orEmpty()
+    val allPayouts = (payoutsState as? StreamUiState.Success)?.data.orEmpty()
     val openTrades = remember(allTrades) {
         allTrades.filter { TradeStatus.fromRaw(it.status) == TradeStatus.FILLED }
     }
@@ -227,6 +246,70 @@ fun PortfolioScreen(
                     }
                 }
             }
+        }
+
+        item(key = "aegis_security_grid_card") {
+            AegisSecurityGridCard(
+                userId = account.userId,
+                account = account,
+                recentTrades = allTrades,
+                strictMode = aegisStrictMode,
+                auditEvents = aegisAuditEvents,
+                repoDetails = aegisRepoDetails,
+                onToggleStrictMode = onToggleAegisStrictMode,
+                onRunAudit = onRunAegisAudit
+            )
+        }
+
+        item(key = "coinbase_payout_card") {
+            CoinbasePayoutCard(
+                account = account,
+                realizedPnlUsd = realizedPnl,
+                recentPayouts = allPayouts,
+                isMutating = isMutating,
+                onSubmitPayout = onSubmitCoinbasePayout,
+                onShowMessage = onShowMessage
+            )
+        }
+
+        when (payoutsState) {
+            is StreamUiState.Error -> {
+                item {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = DeepCrimsonContainer),
+                        border = BorderStroke(1.dp, CrimsonCoral)
+                    ) {
+                        Text(
+                            text = payoutsState.message,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = CrimsonCoral,
+                            modifier = Modifier.padding(16.dp)
+                        )
+                    }
+                }
+            }
+            is StreamUiState.Success -> {
+                if (allPayouts.isNotEmpty()) {
+                    item {
+                        Text(
+                            text = "COINBASE WALLET PAYOUT RECEIPTS (${allPayouts.size})",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = ElectricCyan,
+                            modifier = Modifier.padding(top = 4.dp)
+                        )
+                    }
+                    items(allPayouts, key = { "payout_${it.id}" }) { payout ->
+                        WalletPayoutRowCard(
+                            payout = payout,
+                            onCopyReceipt = { copied ->
+                                clipboard.setText(AnnotatedString(copied))
+                                onShowMessage("Copied receipt to clipboard")
+                            }
+                        )
+                    }
+                }
+            }
+            StreamUiState.Loading -> Unit
         }
 
         when (tradesState) {

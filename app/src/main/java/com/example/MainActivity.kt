@@ -82,10 +82,12 @@ import com.example.data.model.RiskProfile
 import com.example.data.model.TradingAccount
 import com.example.data.model.WorkflowSyncStatus
 import com.example.data.network.MarketRepository
+import com.example.data.security.AegisSecurityGrid
 import com.example.data.skills.AgentSkillCatalog
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.BossOrchestratorScreen
 import com.example.ui.screens.PortfolioScreen
+import com.example.ui.screens.SkillBrowseMode
 import com.example.ui.screens.SkillMixerScreen
 import com.example.ui.screens.TerminalScreen
 import com.example.ui.theme.DeepCyanContainer
@@ -205,8 +207,12 @@ private fun SupersonicBotShell(
     val marketState by tradingViewModel.marketState.collectAsStateWithLifecycle()
     val selectedSymbol by tradingViewModel.selectedSymbol.collectAsStateWithLifecycle()
     val aiState by tradingViewModel.aiState.collectAsStateWithLifecycle()
+    val consensusResult by tradingViewModel.consensusResult.collectAsStateWithLifecycle()
     val strategiesState by tradingViewModel.strategiesState.collectAsStateWithLifecycle()
     val tradesState by tradingViewModel.tradesState.collectAsStateWithLifecycle()
+    val payoutsState by tradingViewModel.payoutsState.collectAsStateWithLifecycle()
+    val aegisStrictMode by tradingViewModel.aegisStrictMode.collectAsStateWithLifecycle()
+    val aegisAuditEvents by tradingViewModel.aegisAuditEvents.collectAsStateWithLifecycle()
     val workflowSyncStatus by tradingViewModel.workflowSyncStatus.collectAsStateWithLifecycle()
     val bannerMessage by tradingViewModel.userBannerMessage.collectAsStateWithLifecycle()
     val isMutating by tradingViewModel.isMutating.collectAsStateWithLifecycle()
@@ -221,8 +227,14 @@ private fun SupersonicBotShell(
     val polymarketContracts by tradingViewModel.polymarketContracts.collectAsStateWithLifecycle()
     val hyperliquidPerps by tradingViewModel.hyperliquidPerps.collectAsStateWithLifecycle()
     val evtScans by tradingViewModel.evtScansState.collectAsStateWithLifecycle()
+    val repoDetailsMap by tradingViewModel.repoDetailsMap.collectAsStateWithLifecycle()
+    val isFetchingRepoDetails by tradingViewModel.isFetchingRepoDetails.collectAsStateWithLifecycle()
+    val blockworksAssets by tradingViewModel.blockworksAssets.collectAsStateWithLifecycle()
+    val blockworksBriefs by tradingViewModel.blockworksBriefs.collectAsStateWithLifecycle()
+    val isFetchingBlockworks by tradingViewModel.isFetchingBlockworks.collectAsStateWithLifecycle()
 
     var currentTabName by rememberSaveable { mutableStateOf(BotTab.TERMINAL.name) }
+    var pendingSkillsBrowseMode by remember { mutableStateOf(SkillBrowseMode.SKILLS) }
     val currentTab = remember(currentTabName) {
         BotTab.entries.firstOrNull { it.name == currentTabName } ?: BotTab.TERMINAL
     }
@@ -482,6 +494,10 @@ private fun SupersonicBotShell(
                                         onSyncPendingWorkflow = { tradingViewModel.syncWorkflowToDashboard() },
                                         onOpenBossAi = { currentTabName = BotTab.ORCHESTRATOR.name },
                                         onOpenSkillMixer = { currentTabName = BotTab.SKILLS.name },
+                                        onOpenBlockworks = {
+                                            pendingSkillsBrowseMode = SkillBrowseMode.BLOCKWORKS
+                                            currentTabName = BotTab.SKILLS.name
+                                        },
                                         onSendEvtToBoss = { directive ->
                                             tradingViewModel.stageBossDirective(directive)
                                             currentTabName = BotTab.ORCHESTRATOR.name
@@ -489,6 +505,8 @@ private fun SupersonicBotShell(
                                         connectorStatuses = connectorStatuses,
                                         polymarketContracts = polymarketContracts,
                                         hyperliquidPerps = hyperliquidPerps,
+                                        blockworksAssets = blockworksAssets,
+                                        blockworksBriefs = blockworksBriefs,
                                         evtScans = evtScans,
                                         onSaveEvtScan = tradingViewModel::saveEvtEdgeScan
                                     )
@@ -506,6 +524,20 @@ private fun SupersonicBotShell(
                                         onApplyPreset = tradingViewModel::applySkillPreset,
                                         onSyncWorkflow = { tradingViewModel.syncWorkflowToDashboard() },
                                         onDiscardChanges = tradingViewModel::discardStagedChanges,
+                                        repoDetailsMap = repoDetailsMap,
+                                        isFetchingRepoDetails = isFetchingRepoDetails,
+                                        onRefreshRepoDetails = { tradingViewModel.refreshSkillRepositories(force = true) },
+                                        onFetchSkillRepoManifest = tradingViewModel::fetchSkillRepoManifest,
+                                        blockworksAssets = blockworksAssets,
+                                        blockworksBriefs = blockworksBriefs,
+                                        isFetchingBlockworks = isFetchingBlockworks,
+                                        onRefreshBlockworks = { tradingViewModel.refreshBlockworksAssets(force = true) },
+                                        onSendDirectiveToBoss = { directive ->
+                                            tradingViewModel.stageBossDirective(directive)
+                                            currentTabName = BotTab.ORCHESTRATOR.name
+                                        },
+                                        initialBrowseMode = pendingSkillsBrowseMode,
+                                        onBrowseModeConsumed = { pendingSkillsBrowseMode = SkillBrowseMode.SKILLS },
                                         wikiRawSources = wikiRawSources,
                                         wikiPages = wikiPages,
                                         wikiLogs = wikiLogs,
@@ -542,6 +574,10 @@ private fun SupersonicBotShell(
                                         onSaveSynthesis = tradingViewModel::saveSynthesizedStrategy,
                                         onUpdateStrategyStatus = tradingViewModel::updateStrategyStatus,
                                         onOpenSkillMixer = { currentTabName = BotTab.SKILLS.name },
+                                        consensusResult = consensusResult,
+                                        aegisStrictMode = aegisStrictMode,
+                                        aegisAuditEvents = aegisAuditEvents,
+                                        onShowMessage = tradingViewModel::showBannerMessage,
                                         pendingDirective = pendingBossDirective,
                                         onConsumePendingDirective = tradingViewModel::clearPendingBossDirective
                                     )
@@ -550,10 +586,25 @@ private fun SupersonicBotShell(
                                         account = account,
                                         marketState = marketState,
                                         tradesState = tradesState,
+                                        payoutsState = payoutsState,
+                                        aegisStrictMode = aegisStrictMode,
+                                        aegisAuditEvents = aegisAuditEvents,
+                                        aegisRepoDetails = repoDetailsMap[AegisSecurityGrid.AEGIS_REPO_PATH],
                                         isMutating = isMutating,
                                         onCloseTrade = { trade, markPrice ->
                                             tradingViewModel.closeTrade(trade, markPrice, account)
                                         },
+                                        onSubmitCoinbasePayout = { walletAddress, network, amountUsd ->
+                                            tradingViewModel.submitCoinbasePayout(
+                                                walletAddress = walletAddress,
+                                                network = network,
+                                                amountUsd = amountUsd,
+                                                account = account
+                                            )
+                                        },
+                                        onToggleAegisStrictMode = tradingViewModel::toggleAegisStrictMode,
+                                        onRunAegisAudit = { tradingViewModel.runAegisSecurityAudit(account) },
+                                        onShowMessage = tradingViewModel::showBannerMessage,
                                         onResetBalance = tradingViewModel::resetBalance,
                                         onSignOut = {
                                             signOut(credentialManager, scope)

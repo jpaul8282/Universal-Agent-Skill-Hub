@@ -102,6 +102,18 @@ service cloud.firestore {
              data.sourceContract is string && data.sourceContract.size() >= 1 && data.sourceContract.size() <= 160;
     }
 
+    function isValidWalletPayout(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.walletAddress is string && data.walletAddress.size() >= 4 && data.walletAddress.size() <= 100 &&
+             data.network in ['BASE_USDC', 'ETHEREUM_USDC', 'ARBITRUM_USDC', 'SOLANA_USDC'] &&
+             data.tokenSymbol in ['USDC'] &&
+             data.amountUsd is number && data.amountUsd > 0 && data.amountUsd <= 1000000000 &&
+             data.feeUsd is number && data.feeUsd >= 0 && data.feeUsd <= 100 &&
+             data.netPayoutUsd is number && data.netPayoutUsd > 0 && data.netPayoutUsd <= data.amountUsd &&
+             data.txReference is string && data.txReference.size() >= 4 && data.txReference.size() <= 80 &&
+             data.status in ['SUBMITTED', 'SETTLED'];
+    }
+
     match /users/{userId} {
       allow get: if isOwner(userId) && isValidId(userId);
       allow list: if false;
@@ -237,6 +249,23 @@ service cloud.firestore {
 
         allow update: if false;
         allow delete: if isOwner(userId) && isValidId(userId) && isValidId(scanId);
+      }
+
+      match /payouts/{payoutId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(payoutId);
+        allow list: if isOwner(userId) && isValidId(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(payoutId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'walletAddress', 'network', 'tokenSymbol', 'amountUsd', 'feeUsd', 'netPayoutUsd', 'txReference', 'status', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'walletAddress', 'network', 'tokenSymbol', 'amountUsd', 'feeUsd', 'netPayoutUsd', 'txReference', 'status', 'createdAt']) &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         isValidWalletPayout(incoming());
+
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(payoutId);
       }
     }
   }

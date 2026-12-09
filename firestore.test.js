@@ -347,3 +347,82 @@ test("Owner: wikiPages, wikiLogs, and evtScans create, update, and cross-user de
     bobDb.collection("users").doc(ALICE_UID).collection("evtScans").get()
   );
 });
+
+test("Owner: Coinbase Wallet payouts create, immutable ledger lock, bounds checks, and cross-user denial", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const now = new Date(Date.now() - 2000);
+
+  const validPayout = {
+    userId: ALICE_UID,
+    walletAddress: "0x742d35Cc6634C0532925a3b844Bc454e4438f44e",
+    network: "BASE_USDC",
+    tokenSymbol: "USDC",
+    amountUsd: 500.0,
+    feeUsd: 0.02,
+    netPayoutUsd: 499.98,
+    txReference: "CB-BAS-9F2A11C0",
+    status: "SETTLED",
+    createdAt: now,
+  };
+
+  await assertSucceeds(
+    aliceDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("payouts")
+      .doc("payout_1")
+      .set(validPayout)
+  );
+
+  // Owner can list own payouts
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("payouts").get()
+  );
+
+  // Unauthenticated & cross-user read/write denied
+  await assertFails(
+    unauthDb.collection("users").doc(ALICE_UID).collection("payouts").get()
+  );
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("payouts").get()
+  );
+  await assertFails(
+    bobDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("payouts")
+      .doc("payout_bob")
+      .set({ ...validPayout, userId: BOB_UID })
+  );
+
+  // Immutable ledger: reject updates
+  await assertFails(
+    aliceDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("payouts")
+      .doc("payout_1")
+      .update({ amountUsd: 999999.0 })
+  );
+
+  // Reject negative/zero payout or net > amount
+  await assertFails(
+    aliceDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("payouts")
+      .doc("payout_bad_amt")
+      .set({ ...validPayout, amountUsd: -10.0 })
+  );
+  await assertFails(
+    aliceDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("payouts")
+      .doc("payout_bad_net")
+      .set({ ...validPayout, netPayoutUsd: 600.0 })
+  );
+});
+

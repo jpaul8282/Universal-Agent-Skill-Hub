@@ -58,11 +58,18 @@ import androidx.compose.ui.unit.dp
 import com.example.data.model.BotSignalSynthesis
 import com.example.data.model.BotStrategy
 import com.example.data.model.MarketTicker
+import com.example.data.model.MultiAgentConsensusResult
 import com.example.data.model.RiskProfile
 import com.example.data.model.SignalAction
 import com.example.data.model.StrategyStatus
 import com.example.data.model.TradingAccount
+import com.example.data.security.AegisAuditEvent
+import com.example.data.security.AegisSecurityGrid
 import com.example.data.skills.AgentSkillCatalog
+import com.example.ui.components.AegisBossShieldBanner
+import com.example.ui.components.AwsCliSwarmLanesStrip
+import com.example.ui.components.CloudflareEdgeDeployCard
+import com.example.ui.components.MultiAgentVerdictsSection
 import com.example.ui.components.formatPct
 import com.example.ui.components.formatUsd
 import com.example.ui.theme.CrimsonCoral
@@ -98,6 +105,10 @@ fun BossOrchestratorScreen(
     onSaveSynthesis: (BotSignalSynthesis) -> Unit,
     onUpdateStrategyStatus: (String, StrategyStatus) -> Unit,
     onOpenSkillMixer: () -> Unit,
+    consensusResult: MultiAgentConsensusResult? = null,
+    aegisStrictMode: Boolean = true,
+    aegisAuditEvents: List<AegisAuditEvent> = emptyList(),
+    onShowMessage: (String) -> Unit = {},
     pendingDirective: String? = null,
     onConsumePendingDirective: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -186,6 +197,25 @@ fun BossOrchestratorScreen(
                             }
                         }
                     }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    AwsCliSwarmLanesStrip(
+                        activeSkills = activeSkills,
+                        consensusResult = consensusResult,
+                        isRunning = aiState is AiOrchestrationState.Streaming
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    AegisBossShieldBanner(
+                        identityDigest = AegisSecurityGrid.computeIdentityDigest(
+                            account.userId,
+                            account.activeBotName
+                        ),
+                        strictMode = aegisStrictMode,
+                        lastEvent = aegisAuditEvents.firstOrNull()
+                    )
 
                     Spacer(modifier = Modifier.height(14.dp))
 
@@ -478,6 +508,11 @@ fun BossOrchestratorScreen(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
 
+                            if (consensusResult != null) {
+                                Spacer(modifier = Modifier.height(12.dp))
+                                MultiAgentVerdictsSection(consensusResult = consensusResult)
+                            }
+
                             Spacer(modifier = Modifier.height(10.dp))
 
                             Row(
@@ -580,6 +615,18 @@ fun BossOrchestratorScreen(
                     }
                 }
             }
+        }
+
+        // Cloudflare Workers Instant HFT Deploy Configuration
+        item {
+            CloudflareEdgeDeployCard(
+                activeBotName = account.activeBotName,
+                riskProfile = RiskProfile.fromRaw(account.riskProfile),
+                activeSkills = activeSkills,
+                latestSynthesis = (aiState as? AiOrchestrationState.Ready)?.synthesis,
+                consensusScorePct = consensusResult?.consensusScorePct ?: 75,
+                onShowMessage = onShowMessage
+            )
         }
 
         // Saved Cloud Strategies

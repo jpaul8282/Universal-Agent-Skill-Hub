@@ -69,6 +69,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.model.BackendConnectorStatus
+import com.example.data.model.BlockworksAssetSummary
+import com.example.data.model.BlockworksResearchBrief
 import com.example.data.model.ConnectorHealth
 import com.example.data.model.EvtEdgeScan
 import com.example.data.model.HyperliquidPerpMetric
@@ -83,6 +85,7 @@ import com.example.data.model.WorkflowSyncStatus
 import com.example.data.quant.EvtContractEvaluation
 import com.example.data.skills.AgentSkillCatalog
 import com.example.ui.components.SparklineChart
+import com.example.ui.components.TerminalBlockworksStrip
 import com.example.ui.components.formatCompactUsd
 import com.example.ui.components.formatPct
 import com.example.ui.components.formatUsd
@@ -116,10 +119,13 @@ fun TerminalScreen(
     onSyncPendingWorkflow: () -> Unit,
     onOpenBossAi: () -> Unit,
     onOpenSkillMixer: () -> Unit,
+    onOpenBlockworks: () -> Unit = {},
     onSendEvtToBoss: (String) -> Unit = {},
     connectorStatuses: List<BackendConnectorStatus> = emptyList(),
     polymarketContracts: List<PolymarketContract> = emptyList(),
     hyperliquidPerps: Map<String, HyperliquidPerpMetric> = emptyMap(),
+    blockworksAssets: List<BlockworksAssetSummary> = emptyList(),
+    blockworksBriefs: List<BlockworksResearchBrief> = emptyList(),
     evtScans: List<EvtEdgeScan> = emptyList(),
     onSaveEvtScan: (EvtContractEvaluation, String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
@@ -916,6 +922,16 @@ fun TerminalScreen(
                             savedScans = evtScans,
                             isMutating = isMutating,
                             onSaveEvtScan = onSaveEvtScan
+                        )
+                    }
+                }
+
+                if (blockworksAssets.isNotEmpty() || blockworksBriefs.isNotEmpty()) {
+                    item {
+                        TerminalBlockworksStrip(
+                            assets = blockworksAssets,
+                            briefs = blockworksBriefs,
+                            onOpenBlockworks = onOpenBlockworks
                         )
                     }
                 }

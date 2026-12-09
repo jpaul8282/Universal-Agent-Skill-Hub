@@ -11,10 +11,12 @@ import org.junit.Test
 class AgentSkillCatalogTest {
     @Test
     fun allSkillsCoverAllFourWorkflowStagesAndExpandedRepos() {
-        assertEquals(20, AgentSkillCatalog.allSkills.size)
-        assertEquals(17, AgentSkillCatalog.allRepos.size)
+        assertEquals(23, AgentSkillCatalog.allSkills.size)
+        assertEquals(21, AgentSkillCatalog.allRepos.size)
         assertEquals(9, EcosystemExtensions.secondBrainLayers.size)
         assertTrue(EcosystemExtensions.hfModelPack.size >= 7)
+        assertTrue(AgentSkillCatalog.skillById("aegis_identity_guard") != null)
+        assertTrue(AgentSkillCatalog.byIds(listOf("aegis_security_grid")).isNotEmpty())
         WorkflowStage.entries.forEach { stage ->
             assertTrue(
                 "Stage $stage should have at least 1 skill",

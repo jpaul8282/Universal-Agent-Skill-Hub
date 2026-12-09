@@ -112,6 +112,24 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["userId", "symbol", "currentPrice", "targetPrice", "requiredMovePct", "modelTailProbPct", "marketImpliedProbPct", "netEdgePct", "verdict", "sourceContract", "createdAt"]
+    },
+    "WalletPayout": {
+      "title": "WalletPayout",
+      "description": "Simulated paper treasury USDC settlement request linked to a user's external Coinbase Wallet address.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "walletAddress": { "type": "string", "description": "Validated destination Coinbase Wallet 0x, Solana, or .cb.id basename." },
+        "network": { "type": "string", "enum": ["BASE_USDC", "ETHEREUM_USDC", "ARBITRUM_USDC", "SOLANA_USDC"] },
+        "tokenSymbol": { "type": "string", "enum": ["USDC"] },
+        "amountUsd": { "type": "number", "description": "Gross payout amount deducted from paper cash balance." },
+        "feeUsd": { "type": "number", "description": "Estimated network settlement fee in USD." },
+        "netPayoutUsd": { "type": "number", "description": "Net USDC settlement amount." },
+        "txReference": { "type": "string", "description": "Simulated settlement reference ID." },
+        "status": { "type": "string", "enum": ["SUBMITTED", "SETTLED"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "walletAddress", "network", "tokenSymbol", "amountUsd", "feeUsd", "netPayoutUsd", "txReference", "status", "createdAt"]
     }
   },
   "firestore": {
@@ -138,6 +156,10 @@
     "/users/{userId}/evtScans/{scanId}": {
       "schema": { "$ref": "#/entities/EvtEdgeScan" },
       "description": "User's archived EVT / GPD contract edge scans."
+    },
+    "/users/{userId}/payouts/{payoutId}": {
+      "schema": { "$ref": "#/entities/WalletPayout" },
+      "description": "User's Coinbase Wallet payout settlement receipts."
     }
   }
 }

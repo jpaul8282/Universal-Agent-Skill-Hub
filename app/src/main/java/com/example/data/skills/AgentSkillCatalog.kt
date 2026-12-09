@@ -385,6 +385,95 @@ object AgentSkillCatalog {
                 - Estimate fat-tail volatility clusters from price series.
             """.trimIndent(),
             accentHex = 0xFF38BDF8
+        ),
+        AgentSkillRepo(
+            id = "blockworks_claude_plugin",
+            provider = "Blockworks",
+            repoTitle = "Blockworks Assets & MCP Plugin",
+            repoPath = "github.com/Blockworks-Projects/claude-plugin",
+            starsLabel = "Official",
+            skillCountLabel = "40K+ Assets",
+            category = SkillCategory.FINANCE,
+            tagline = "Institutional crypto assets, protocol revenue, token unlocks, and Blockworks Research MCP.",
+            skillDirective = "Cross-check TVL, sector classification, market-cap-to-TVL valuation, and Blockworks macro catalysts before sizing.",
+            skillMarkdownPreview = """
+                ---
+                name: blockworks-assets-mcp
+                format: SKILL.md / MCP
+                role: institutional-asset-research
+                ---
+                # Blockworks Assets & Fundamentals
+                - Query sector TVL, MCap/TVL valuation & chain dispersion.
+                - Track DeFi revenue, RWA traction & token unlock overhangs.
+            """.trimIndent(),
+            accentHex = 0xFFEAB308
+        ),
+        AgentSkillRepo(
+            id = "blockworks_bwr_plots",
+            provider = "Blockworks",
+            repoTitle = "Blockworks Research Plots (bwr-plots)",
+            repoPath = "github.com/Blockworks-Projects/bwr-plots",
+            starsLabel = "Open Source",
+            skillCountLabel = "BWR Charts",
+            category = SkillCategory.REPORTING,
+            tagline = "Canonical Blockworks Research chart & institutional financial table telemetry engine.",
+            skillDirective = "Format treasury snapshots, TVL breakdowns, and asset risk tables with crisp institutional rigor.",
+            skillMarkdownPreview = """
+                ---
+                name: blockworks-bwr-plots
+                format: SKILL.md
+                role: research-chart-packager
+                ---
+                # BWR Plots Telemetry
+                - Render structured asset valuation & sector allocation tables.
+                - Highlight outlier MCap/TVL ratios & fee momentum.
+            """.trimIndent(),
+            accentHex = 0xFFF59E0B
+        ),
+        AgentSkillRepo(
+            id = "blockworks_api_docs",
+            provider = "Blockworks",
+            repoTitle = "Blockworks Unified API Docs",
+            repoPath = "github.com/Blockworks-Projects/api-docs",
+            starsLabel = "Unified API",
+            skillCountLabel = "api.blockworks.com",
+            category = SkillCategory.FINANCE,
+            tagline = "Unified schema across 40,000+ crypto assets, 200+ DeFi protocols, RWAs & market mindshare.",
+            skillDirective = "Standardize multi-chain asset IDs, spot/perp venue spreads, and protocol financial metrics.",
+            skillMarkdownPreview = """
+                ---
+                name: blockworks-unified-api
+                format: AGENTS.md
+                role: schema-standardizer
+                ---
+                # Blockworks Unified Assets Schema
+                - Map `/v1/assets` sector, TVL, MCap & chain footprint.
+            """.trimIndent(),
+            accentHex = 0xFFFBBF24
+        ),
+        AgentSkillRepo(
+            id = "aegis_security_grid",
+            provider = "Aegis",
+            repoTitle = "Aegis Identity & Supervision Grid",
+            repoPath = "github.com/jurgen-paul/Aegis-Secure-Identity-Supervision-Gri",
+            starsLabel = "Security",
+            skillCountLabel = "Zero-Trust Layer",
+            category = SkillCategory.EDGE_CLOUD,
+            tagline = "Zero-trust identity attestation, prompt firewall, 3-strike supervision, and non-custodial wallet guard.",
+            skillDirective = "Enforce zero-trust identity binding, block prompt-injection or key leaks, and supervise position/payout bounds before commit.",
+            skillMarkdownPreview = """
+                ---
+                name: aegis-secure-identity-supervision-grid
+                source: github.com/jurgen-paul/Aegis-Secure-Identity-Supervision-Gri
+                format: SKILL.md + AGENTS.md
+                role: zero-trust-security-layer
+                ---
+                # Aegis Supervision Invariants
+                1. Attest Google Auth UID + App Check hardware/debug posture.
+                2. Firewall Boss AI directives & raw notes for injections/secrets.
+                3. Gate orders against 3-strike kill switch & non-custodial wallet bounds.
+            """.trimIndent(),
+            accentHex = 0xFF10B981
         )
     )
 
@@ -971,6 +1060,93 @@ object AgentSkillCatalog {
                 - Compile concise executable AGENTS.md spec (<15 lines).
             """.trimIndent(),
             accentHex = 0xFFEC4899
+        ),
+        AgentSkill(
+            id = "blockworks_assets_intel",
+            repoId = "blockworks_claude_plugin",
+            provider = "Blockworks",
+            name = "Blockworks Assets & Fundamentals MCP",
+            slug = "blockworks/assets-fundamentals-mcp",
+            version = "v2.3.0",
+            format = SkillFormat.SKILL_MD,
+            category = SkillCategory.FINANCE,
+            workflowStage = WorkflowStage.SIGNAL_ML,
+            latencyImpactMs = 3,
+            starsLabel = "Official",
+            repoPath = "github.com/Blockworks-Projects/claude-plugin",
+            summary = "Streams institutional crypto asset fundamentals, sector TVL, MCap/TVL ratios, and Blockworks Research catalysts.",
+            capabilities = listOf("40K+ Assets", "TVL / MCap Alpha", "Research Briefs"),
+            skillDirective = "Verify underlying protocol TVL momentum, MCap/TVL valuation ratio, and Blockworks Research headline sentiment.",
+            skillMarkdown = """
+                ---
+                name: blockworks-assets-fundamentals
+                source: github.com/Blockworks-Projects/claude-plugin
+                stage: SIGNAL_ML
+                format: SKILL.md
+                ---
+                # Blockworks Assets & Fundamentals MCP
+                - Audit sector TVL (Lending, DEX, Liquid Staking, RWA).
+                - Flag assets where MCap/TVL < 1.2 with positive 7d flow.
+            """.trimIndent(),
+            accentHex = 0xFFEAB308
+        ),
+        AgentSkill(
+            id = "blockworks_bwr_tables",
+            repoId = "blockworks_bwr_plots",
+            provider = "Blockworks",
+            name = "Blockworks Research Table & Chart Spec",
+            slug = "blockworks/bwr-plots-telemetry",
+            version = "v1.5.0",
+            format = SkillFormat.SKILL_MD,
+            category = SkillCategory.REPORTING,
+            workflowStage = WorkflowStage.EXECUTION_AUDIT,
+            latencyImpactMs = 2,
+            starsLabel = "BWR",
+            repoPath = "github.com/Blockworks-Projects/bwr-plots",
+            summary = "Structures treasury metrics, multi-chain asset comparisons, and post-trade fundamentals in BWR institutional style.",
+            capabilities = listOf("BWR Tables", "Treasury Audit", "Sector Comp"),
+            skillDirective = "Include concise fundamental comps (TVL, Sector, Chain footprint) in every post-trade rationale.",
+            skillMarkdown = """
+                ---
+                name: blockworks-bwr-plots-telemetry
+                source: github.com/Blockworks-Projects/bwr-plots
+                stage: EXECUTION_AUDIT
+                format: SKILL.md
+                ---
+                # BWR Plots & Treasury Audit
+                - Compare target asset against sector TVL & chain peers.
+            """.trimIndent(),
+            accentHex = 0xFFF59E0B
+        ),
+        AgentSkill(
+            id = "aegis_identity_guard",
+            repoId = "aegis_security_grid",
+            provider = "Aegis",
+            name = "Aegis Identity & Supervision Guard",
+            slug = "aegis/identity-supervision-grid",
+            version = "v1.0.0",
+            format = SkillFormat.HYBRID,
+            category = SkillCategory.EDGE_CLOUD,
+            workflowStage = WorkflowStage.EXECUTION_AUDIT,
+            latencyImpactMs = 2,
+            starsLabel = "Security",
+            repoPath = "github.com/jurgen-paul/Aegis-Secure-Identity-Supervision-Gri",
+            summary = "Runs real-time UID/App Check attestation, prompt-injection firewalling, and non-custodial payout supervision across all agents.",
+            capabilities = listOf("Identity Mesh", "Prompt Firewall", "3-Strike Supervision"),
+            skillDirective = "Attest trader identity, filter prompt injections/secret leaks, and enforce hard exposure + payout guardrails.",
+            skillMarkdown = """
+                ---
+                name: aegis-identity-supervision-guard
+                source: github.com/jurgen-paul/Aegis-Secure-Identity-Supervision-Gri
+                stage: EXECUTION_AUDIT
+                format: SKILL.md + AGENTS.md
+                ---
+                # Aegis Identity & Supervision Guard
+                - Verify authenticated UID + App Check token before mutations.
+                - Scan Boss AI directives for jailbreak or private-key leakage.
+                - Enforce NOFX 3-strike kill switch & non-custodial Coinbase Wallet checks.
+            """.trimIndent(),
+            accentHex = 0xFF10B981
         )
     )
 

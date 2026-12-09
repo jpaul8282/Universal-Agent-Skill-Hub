@@ -4,18 +4,26 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.ai.AiOrchestratorRepository
+import com.example.data.ai.AwsCliAgentOrchestrator
 import com.example.data.firestore.TradingRepository
 import com.example.data.model.AgentSkill
 import com.example.data.model.BotSignalSynthesis
 import com.example.data.model.MarketTicker
+import com.example.data.model.MultiAgentConsensusResult
 import com.example.data.model.PaperTrade
+import com.example.data.model.PayoutNetwork
 import com.example.data.model.RiskProfile
 import com.example.data.model.SignalAction
 import com.example.data.model.StrategyStatus
 import com.example.data.model.TradeSide
 import com.example.data.model.TradingAccount
+import com.example.data.model.WalletPayout
 import com.example.data.model.WorkflowSyncStatus
 import com.example.data.network.MarketRepository
+import com.example.data.payout.CoinbasePayoutValidator
+import com.example.data.security.AegisAuditEvent
+import com.example.data.security.AegisSecurityGrid
+import com.example.data.security.AegisVerdict
 import com.example.data.skills.AgentSkillCatalog
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
@@ -29,10 +37,16 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import com.example.data.model.BackendConnectorStatus
+import com.example.data.model.BlockworksAssetSummary
+import com.example.data.model.BlockworksResearchBrief
 import com.example.data.model.ConnectorHealth
 import com.example.data.model.EvtEdgeScan
 import com.example.data.model.HyperliquidPerpMetric
 import com.example.data.model.PolymarketContract
+import com.example.data.model.RepoBackendDetails
+import com.example.data.model.RepoFetchState
+import com.example.data.network.BlockworksRepository
+import com.example.data.network.SkillBackendRepository
 import com.example.data.quant.EvtContractEvaluation
 import com.example.data.wiki.KarpathyWikiEngine
 import com.example.data.wiki.WikiLintIssue
@@ -41,8 +55,11 @@ import com.example.data.wiki.WikiPage
 import com.example.data.wiki.WikiQueryResult
 import com.example.data.wiki.WikiRawSource
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import java.text.SimpleDateFormat
 import java.util.Locale
 
@@ -73,7 +90,10 @@ class TradingViewModel(
     private val marketRepo: MarketRepository,
     private val aiRepo: AiOrchestratorRepository,
     private val currentUserId: String,
-    private val displayName: String?
+    private val displayName: String?,
+    private val skillBackendRepo: SkillBackendRepository = SkillBackendRepository(),
+    private val blockworksRepo: BlockworksRepository = BlockworksRepository(),
+    private val awsOrchestrator: AwsCliAgentOrchestrator = AwsCliAgentOrchestrator()
 ) : ViewModel() {
 
     val accountState: StateFlow<StreamUiState<TradingAccount?>> =
@@ -145,6 +165,24 @@ class TradingViewModel(
                 initialValue = emptyList()
             )
 
+    val payoutsState: StateFlow<StreamUiState<List<WalletPayout>>> =
+        tradingRepo.observePayouts(currentUserId)
+            .map<List<WalletPayout>, StreamUiState<List<WalletPayout>>> { StreamUiState.Success(it) }
+            .catch { error ->
+                val firestoreError = generateSequence(error) { it.cause }
+                    .filterIsInstance<FirebaseFirestoreException>()
+                    .firstOrNull()
+                if (firestoreError == null && error is CancellationException) throw error
+                val root = firestoreError ?: error
+                Log.w(TAG, "Error observing wallet payouts", root)
+                emit(StreamUiState.Error(root.message ?: "Failed to load Coinbase Wallet payouts"))
+            }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
+                initialValue = StreamUiState.Loading
+            )
+
     private val _marketState = MutableStateFlow<MarketFeedState>(MarketFeedState.Loading)
     val marketState: StateFlow<MarketFeedState> = _marketState.asStateFlow()
 
@@ -160,16 +198,50 @@ class TradingViewModel(
             BackendConnectorStatus("polymarket_gamma", "Polymarket Gamma", "gamma-api.polymarket.com", ConnectorHealth.CONNECTING, "Connecting..."),
             BackendConnectorStatus("hyperliquid_perps", "Hyperliquid Perps", "api.hyperliquid.xyz/info", ConnectorHealth.CONNECTING, "Connecting..."),
             BackendConnectorStatus("cloud_firestore", "Cloud Firestore", "users/$currentUserId", ConnectorHealth.CONNECTED, "Trades, strategies, wiki & EVT"),
-            BackendConnectorStatus("firebase_ai_logic", "Gemini Boss AI", "Firebase.ai", ConnectorHealth.CONNECTED, "App Check attested")
+            BackendConnectorStatus("firebase_ai_logic", "Gemini Boss AI", "Firebase.ai", ConnectorHealth.CONNECTED, "App Check attested"),
+            BackendConnectorStatus("aegis_supervision_grid", "Aegis Security Grid", AegisSecurityGrid.AEGIS_REPO_PATH, ConnectorHealth.CONNECTED, "Identity & Supervision armed")
         )
     )
     val connectorStatuses: StateFlow<List<BackendConnectorStatus>> = _connectorStatuses.asStateFlow()
+
+    private val _aegisStrictMode = MutableStateFlow(true)
+    val aegisStrictMode: StateFlow<Boolean> = _aegisStrictMode.asStateFlow()
+
+    private val _aegisAuditEvents = MutableStateFlow(
+        listOf(
+            AegisSecurityGrid.newAuditEvent(
+                layer = "Identity Mesh",
+                ruleId = "AEGIS-ID-01",
+                verdict = AegisVerdict.ALLOW,
+                detail = "Bound Google UID & App Check session (${AegisSecurityGrid.computeIdentityDigest(currentUserId, "Mach-3 Alpha Stack")})."
+            )
+        )
+    )
+    val aegisAuditEvents: StateFlow<List<AegisAuditEvent>> = _aegisAuditEvents.asStateFlow()
+
+    private val _repoDetailsMap = MutableStateFlow<Map<String, RepoBackendDetails>>(emptyMap())
+    val repoDetailsMap: StateFlow<Map<String, RepoBackendDetails>> = _repoDetailsMap.asStateFlow()
+
+    private val _isFetchingRepoDetails = MutableStateFlow(false)
+    val isFetchingRepoDetails: StateFlow<Boolean> = _isFetchingRepoDetails.asStateFlow()
+
+    private val _blockworksAssets = MutableStateFlow<List<BlockworksAssetSummary>>(emptyList())
+    val blockworksAssets: StateFlow<List<BlockworksAssetSummary>> = _blockworksAssets.asStateFlow()
+
+    private val _blockworksBriefs = MutableStateFlow<List<BlockworksResearchBrief>>(emptyList())
+    val blockworksBriefs: StateFlow<List<BlockworksResearchBrief>> = _blockworksBriefs.asStateFlow()
+
+    private val _isFetchingBlockworks = MutableStateFlow(false)
+    val isFetchingBlockworks: StateFlow<Boolean> = _isFetchingBlockworks.asStateFlow()
 
     private val _selectedSymbol = MutableStateFlow("BTC")
     val selectedSymbol: StateFlow<String> = _selectedSymbol.asStateFlow()
 
     private val _aiState = MutableStateFlow<AiOrchestrationState>(AiOrchestrationState.Idle)
     val aiState: StateFlow<AiOrchestrationState> = _aiState.asStateFlow()
+
+    private val _consensusResult = MutableStateFlow<MultiAgentConsensusResult?>(null)
+    val consensusResult: StateFlow<MultiAgentConsensusResult?> = _consensusResult.asStateFlow()
 
     private val _workflowSyncStatus = MutableStateFlow<WorkflowSyncStatus>(WorkflowSyncStatus.Synced)
     val workflowSyncStatus: StateFlow<WorkflowSyncStatus> = _workflowSyncStatus.asStateFlow()
@@ -264,6 +336,8 @@ class TradingViewModel(
             }
         }
         refreshMarkets()
+        refreshSkillRepositories()
+        refreshBlockworksAssets()
     }
 
     fun refreshMarkets() {
@@ -329,8 +403,114 @@ class TradingViewModel(
                         endpoint = "Firebase.ai",
                         health = ConnectorHealth.CONNECTED,
                         detail = "App Check attested"
+                    ),
+                    BackendConnectorStatus(
+                        id = "github_skill_repos",
+                        name = "Skill Backend Repos",
+                        endpoint = "api.github.com",
+                        health = if (_repoDetailsMap.value.values.any { it.fetchState == RepoFetchState.LIVE }) {
+                            ConnectorHealth.CONNECTED
+                        } else {
+                            ConnectorHealth.CONNECTING
+                        },
+                        detail = "${_repoDetailsMap.value.values.count { it.fetchState == RepoFetchState.LIVE }}/${AgentSkillCatalog.allRepos.size} live repos"
+                    ),
+                    BackendConnectorStatus(
+                        id = "blockworks_assets",
+                        name = "Blockworks Assets",
+                        endpoint = "api.blockworks.com / RSS",
+                        health = if (_blockworksAssets.value.isNotEmpty() || _blockworksBriefs.value.isNotEmpty()) {
+                            ConnectorHealth.CONNECTED
+                        } else {
+                            ConnectorHealth.CONNECTING
+                        },
+                        detail = "${_blockworksAssets.value.size} assets • ${_blockworksBriefs.value.size} briefs"
+                    ),
+                    BackendConnectorStatus(
+                        id = "aegis_supervision_grid",
+                        name = "Aegis Security Grid",
+                        endpoint = AegisSecurityGrid.AEGIS_REPO_PATH,
+                        health = ConnectorHealth.CONNECTED,
+                        detail = if (_aegisStrictMode.value) "Strict firewall & 3-strike armed" else "Advisory supervision active"
                     )
                 )
+            }
+        }
+    }
+
+    fun refreshSkillRepositories(force: Boolean = false) {
+        if (_isFetchingRepoDetails.value) return
+        viewModelScope.launch {
+            _isFetchingRepoDetails.value = true
+            try {
+                val uniquePaths = AgentSkillCatalog.allSkills
+                    .map { it.repoPath }
+                    .distinct()
+                    .filter { force || _repoDetailsMap.value[it]?.fetchState != RepoFetchState.LIVE }
+
+                if (uniquePaths.isEmpty()) return@launch
+
+                val gate = Semaphore(4)
+                val fetched = coroutineScope {
+                    uniquePaths.map { path ->
+                        async {
+                            gate.withPermit {
+                                path to skillBackendRepo.fetchRepositoryDetails(path, includeManifest = false)
+                            }
+                        }
+                    }.awaitAll()
+                }
+
+                val merged = _repoDetailsMap.value.toMutableMap()
+                for ((path, details) in fetched) {
+                    val prev = merged[path]
+                    if (details.fetchState == RepoFetchState.LIVE || prev == null || prev.fetchState != RepoFetchState.LIVE) {
+                        merged[path] = if (prev != null && details.remoteManifestPreview.isEmpty()) {
+                            details.copy(remoteManifestPreview = prev.remoteManifestPreview)
+                        } else {
+                            details
+                        }
+                    }
+                }
+                _repoDetailsMap.value = merged
+            } finally {
+                _isFetchingRepoDetails.value = false
+            }
+        }
+    }
+
+    fun fetchSkillRepoManifest(repoPath: String) {
+        viewModelScope.launch {
+            val existing = _repoDetailsMap.value[repoPath]
+            if (existing?.fetchState == RepoFetchState.LIVE && existing.remoteManifestPreview.isNotBlank()) {
+                return@launch
+            }
+            val updated = skillBackendRepo.fetchRepositoryDetails(repoPath, includeManifest = true)
+            val merged = _repoDetailsMap.value.toMutableMap()
+            merged[repoPath] = updated
+            _repoDetailsMap.value = merged
+        }
+    }
+
+    fun refreshBlockworksAssets(force: Boolean = false) {
+        if (_isFetchingBlockworks.value) return
+        if (!force && _blockworksAssets.value.isNotEmpty() && _blockworksBriefs.value.isNotEmpty()) return
+        viewModelScope.launch {
+            _isFetchingBlockworks.value = true
+            try {
+                coroutineScope {
+                    val assetsDeferred = async { blockworksRepo.fetchInstitutionalAssets() }
+                    val briefsDeferred = async { blockworksRepo.fetchResearchBriefs() }
+
+                    assetsDeferred.await().onSuccess { list ->
+                        _blockworksAssets.value = list
+                    }
+                    briefsDeferred.await().onSuccess { list ->
+                        _blockworksBriefs.value = list
+                    }
+                }
+            } finally {
+                _isFetchingBlockworks.value = false
             }
         }
     }
@@ -444,6 +624,49 @@ class TradingViewModel(
         }
     }
 
+    fun toggleAegisStrictMode(enabled: Boolean) {
+        _aegisStrictMode.value = enabled
+        recordAegisEvent(
+            layer = "Supervision Policy",
+            ruleId = "AEGIS-POL-01",
+            verdict = if (enabled) AegisVerdict.ALLOW else AegisVerdict.FLAGGED,
+            detail = if (enabled) "Strict Firewall & 3-Strike Supervisor armed." else "Switched to Advisory supervision mode."
+        )
+        _userBannerMessage.value = if (enabled) {
+            "Aegis Strict Supervision enabled."
+        } else {
+            "Aegis set to Advisory mode."
+        }
+    }
+
+    fun runAegisSecurityAudit(account: TradingAccount) {
+        val currentTrades = (tradesState.value as? StreamUiState.Success)?.data.orEmpty()
+        val snapshot = AegisSecurityGrid.buildGridSnapshot(
+            userId = currentUserId,
+            account = account,
+            recentTrades = currentTrades,
+            strictMode = _aegisStrictMode.value,
+            auditEvents = _aegisAuditEvents.value
+        )
+        recordAegisEvent(
+            layer = "Grid Sweep",
+            ruleId = "AEGIS-AUDIT",
+            verdict = if (snapshot.postureScore >= 80) AegisVerdict.ALLOW else AegisVerdict.FLAGGED,
+            detail = "Posture ${snapshot.postureScore}/100 • ID ${snapshot.identityDigest} • 4/4 grid nodes checked."
+        )
+        _userBannerMessage.value = "Aegis Grid Audit complete: ${snapshot.postureScore}/100 posture (${snapshot.identityDigest})"
+    }
+
+    private fun recordAegisEvent(
+        layer: String,
+        ruleId: String,
+        verdict: AegisVerdict,
+        detail: String
+    ) {
+        val event = AegisSecurityGrid.newAuditEvent(layer, ruleId, verdict, detail)
+        _aegisAuditEvents.value = (listOf(event) + _aegisAuditEvents.value).take(25)
+    }
+
     fun runBossOrchestrator(
         ticker: MarketTicker,
         activeSkills: List<AgentSkill>,
@@ -454,22 +677,35 @@ class TradingViewModel(
             _aiState.value = AiOrchestrationState.Error("Select at least one SKILL.md module first.")
             return
         }
+        val scan = AegisSecurityGrid.inspectDirective(directive, _aegisStrictMode.value)
+        recordAegisEvent(
+            layer = "Prompt Firewall",
+            ruleId = scan.triggeredRules.firstOrNull() ?: "AEGIS-FW-OK",
+            verdict = scan.verdict,
+            detail = scan.summary
+        )
+        if (scan.verdict == AegisVerdict.BLOCKED) {
+            _aiState.value = AiOrchestrationState.Error(scan.summary)
+            _userBannerMessage.value = scan.summary
+            return
+        }
         viewModelScope.launch {
-            _aiState.value = AiOrchestrationState.Streaming(0, "Dispatching ${activeSkills.size} synced skills via Boss Orchestrator...")
+            _aiState.value = AiOrchestrationState.Streaming(0, "Aegis cleared • AWS Supervisor fanning out workers...")
             try {
-                val synthesis = aiRepo.synthesizeTradingSignal(
+                val consensus = awsOrchestrator.orchestrateParallelConsensus(
                     ticker = ticker,
-                    skills = activeSkills,
+                    activeSkills = activeSkills,
                     riskProfile = riskProfile,
-                    userDirective = directive,
-                    onStreamProgress = { chars ->
+                    userDirective = scan.sanitizedInput.ifBlank { directive },
+                    onProgress = { completed, total, stageLabel ->
                         _aiState.value = AiOrchestrationState.Streaming(
-                            charsReceived = chars,
-                            stageLabel = "Synthesizing ${ticker.symbol} signal & AGENTS.md..."
+                            charsReceived = completed * 100 + total,
+                            stageLabel = "($completed/$total) $stageLabel"
                         )
                     }
                 )
-                _aiState.value = AiOrchestrationState.Ready(synthesis)
+                _consensusResult.value = consensus
+                _aiState.value = AiOrchestrationState.Ready(consensus.synthesis)
             } catch (e: TimeoutCancellationException) {
                 Log.e(TAG, "AI orchestration timed out", e)
                 _aiState.value = AiOrchestrationState.Error("Orchestration timed out. Please try again.")
@@ -527,6 +763,23 @@ class TradingViewModel(
         strategyName: String,
         skillIds: List<String> = account.activeSkillIds
     ) {
+        val currentTrades = (tradesState.value as? StreamUiState.Success)?.data.orEmpty()
+        val supervision = AegisSecurityGrid.evaluateTradeSupervision(
+            account = account,
+            notionalUsd = notionalUsd,
+            recentTrades = currentTrades,
+            strictMode = _aegisStrictMode.value
+        )
+        recordAegisEvent(
+            layer = "Trade Supervisor",
+            ruleId = supervision.ruleId,
+            verdict = supervision.verdict,
+            detail = "${ticker.symbol} $${String.format(Locale.US, "%,.0f", notionalUsd)}: ${supervision.reason}"
+        )
+        if (supervision.verdict == AegisVerdict.BLOCKED) {
+            _userBannerMessage.value = supervision.reason
+            return
+        }
         viewModelScope.launch {
             _isMutating.value = true
             tradingRepo.executePaperTrade(
@@ -584,6 +837,46 @@ class TradingViewModel(
                 .onFailure { e ->
                     _userBannerMessage.value = e.localizedMessage ?: "Failed to reset balance"
                 }
+        }
+    }
+
+    fun submitCoinbasePayout(
+        walletAddress: String,
+        network: PayoutNetwork,
+        amountUsd: Double,
+        account: TradingAccount
+    ) {
+        val payoutDecision = AegisSecurityGrid.evaluatePayoutSupervision(
+            account = account,
+            walletAddress = walletAddress,
+            network = network,
+            amountUsd = amountUsd
+        )
+        recordAegisEvent(
+            layer = "Treasury Guard",
+            ruleId = payoutDecision.ruleId,
+            verdict = payoutDecision.verdict,
+            detail = payoutDecision.reason
+        )
+        if (payoutDecision.verdict == AegisVerdict.BLOCKED) {
+            _userBannerMessage.value = payoutDecision.reason
+            return
+        }
+        viewModelScope.launch {
+            _isMutating.value = true
+            tradingRepo.submitCoinbasePayout(
+                userId = currentUserId,
+                currentCashBalance = account.cashBalanceUsd,
+                walletAddress = walletAddress,
+                network = network,
+                amountUsd = amountUsd
+            ).onSuccess { receipt ->
+                _userBannerMessage.value =
+                    "Settled ${String.format(Locale.US, "%,.2f", receipt.netPayoutUsd)} USDC to ${CoinbasePayoutValidator.maskAddress(receipt.walletAddress)} (${receipt.txReference})"
+            }.onFailure { e ->
+                _userBannerMessage.value = e.localizedMessage ?: "Coinbase Wallet payout failed"
+            }
+            _isMutating.value = false
         }
     }
 
@@ -687,6 +980,17 @@ class TradingViewModel(
     }
 
     fun ingestNoteToWiki(rawFilename: String, rawBody: String) {
+        val scan = AegisSecurityGrid.inspectDirective(rawBody, _aegisStrictMode.value)
+        recordAegisEvent(
+            layer = "Wiki Ingest Guard",
+            ruleId = scan.triggeredRules.firstOrNull() ?: "AEGIS-WIKI-OK",
+            verdict = scan.verdict,
+            detail = "$rawFilename: ${scan.summary}"
+        )
+        if (scan.verdict == AegisVerdict.BLOCKED) {
+            _userBannerMessage.value = scan.summary
+            return
+        }
         val safeName = rawFilename.trim().let { if (it.startsWith("raw/")) it else "raw/$it" }
         viewModelScope.launch {
             _isWikiIngesting.value = true
